@@ -43,14 +43,15 @@ export class PublicVenuesController {
     summary: 'A room’s floor plan for a date',
     description:
       'Each table as AVAILABLE, RESERVED, OCCUPIED or BLOCKED (plan §7.5), ' +
-      'and the arrival times a booking may name that date. Public; never ' +
-      'cached.',
+      'for the arrival `time` when one is given, and the arrival times a ' +
+      'booking may name that date. Public; never cached.',
   })
   @ApiResponse({ status: 200, type: VenueAvailabilityResponse })
   @ApiResponse({
     status: 400,
     description:
-      '"Enter a valid reservation date." or "Choose today or a later date."',
+      '"Enter a valid reservation date.", "Choose today or a later date." ' +
+      'or "Enter a valid arrival time."',
     type: ApiErrorResponse,
   })
   @ApiResponse({
@@ -62,6 +63,6 @@ export class PublicVenuesController {
     @Param('venue') venue: string,
     @Query() query: AvailabilityQuery,
   ): Promise<VenueAvailabilityResponse> {
-    return this.venues.availability(venue, query.date);
+    return this.venues.availability(venue, query.date, query.time);
   }
 }

@@ -6,7 +6,7 @@ import type {
   TableSessionResponse,
 } from './dto/reception.response';
 import { isReminderDue } from './free-table-reminder';
-import { clockText, tableRef } from './reservation-rules';
+import { bookingWindow, clockText, tableRef } from './reservation-rules';
 
 /**
  * Reception's shared reads and shapes: a table with its room, a booking and
@@ -206,13 +206,18 @@ export type SessionRow = Prisma.TableSessionGetPayload<{
   select: typeof SESSION_COLUMNS;
 }>;
 
-/** A seating as the API answers it. */
+/**
+ * A seating as the API answers it. `bookingEnd` is the end of the hold of
+ * the booking it came from, if any: its Free Table Reminder is due then
+ * (the founder's correction #6).
+ */
 export function sessionResponse(
   row: SessionRow,
   table: Pick<TableInfo, 'ref' | 'name'>,
   openedByName: string,
   reminderMinutes: number,
   now: Date,
+  bookingEnd: Date | null = null,
 ): TableSessionResponse {
   return {
     id: row.id,
@@ -230,7 +235,7 @@ export function sessionResponse(
     reminderDue:
       row.endedAt === null &&
       row.status === TableSessionStatus.OCCUPIED &&
-      isReminderDue(row.since, now, reminderMinutes),
+      isReminderDue(row.since, now, reminderMinutes, bookingEnd),
     version: row.version,
   };
 }
@@ -254,6 +259,13 @@ export async function readSession(
     where: { singleton: true },
     select: { freeTableReminderMinutes: true },
   });
+  const booking =
+    row.reservationId === null
+      ? null
+      : await client.reservation.findUniqueOrThrow({
+          where: { id: row.reservationId },
+          select: { businessDate: true, startMinutes: true },
+        });
 
   return sessionResponse(
     row,
@@ -261,5 +273,8 @@ export async function readSession(
     staff.name,
     settings.freeTableReminderMinutes,
     now,
+    booking === null
+      ? null
+      : bookingWindow(booking.businessDate, booking.startMinutes).end,
   );
 }

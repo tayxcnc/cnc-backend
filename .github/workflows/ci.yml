@@ -21,7 +21,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop]
+    branches: [develop, main]
 
 # One in-flight run per branch. Unlike the deploy workflow, where a cancelled
 # `gcloud run deploy` leaves a half-finished revision and cancelling is the

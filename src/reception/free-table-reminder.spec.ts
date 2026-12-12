@@ -1,6 +1,7 @@
 import {
   freeTableReminderItem,
   isReminderDue,
+  noShowReminderItem,
   seatedForText,
 } from './free-table-reminder';
 
@@ -53,5 +54,50 @@ describe('freeTableReminderItem', () => {
     ).toBe(
       'Booth 1 · Guests seated 30 minutes ago. Free it if they have left.',
     );
+  });
+});
+
+describe('the founder’s correction #6 (2026-12-10)', () => {
+  it('guests seated from a booking are reminded when its 3 hours are up, whenever they sat down', () => {
+    const bookingEnd = after(120);
+
+    expect(isReminderDue(SINCE, after(119), 180, bookingEnd)).toBe(false);
+    expect(isReminderDue(SINCE, after(120), 180, bookingEnd)).toBe(true);
+  });
+
+  it('words the booked reminder by the booking’s time', () => {
+    expect(
+      freeTableReminderItem(
+        {
+          tableId: 't1',
+          tableName: 'Booth 1',
+          guest: 'Ada',
+          since: SINCE,
+          bookedTime: '19:00',
+        },
+        after(200),
+      ).detail,
+    ).toBe(
+      "Booth 1 · Ada's 19:00 booking has had its 3 hours. Free it if they have left.",
+    );
+  });
+
+  it('asks Reception to mark a booking a no-show, one item per booking', () => {
+    expect(
+      noShowReminderItem({
+        id: 'r1',
+        number: 'RSV-000012',
+        name: 'Ada',
+        time: '19:00',
+        tableName: 'Booth 1',
+      }),
+    ).toEqual({
+      id: 'noshow:r1',
+      title: 'No-Show Reminder',
+      detail:
+        'RSV-000012 · Ada, 19:00 at Booth 1, has not checked in. Mark it as a no-show if they are not coming.',
+      page: 'reception',
+      category: 'Reception',
+    });
   });
 });

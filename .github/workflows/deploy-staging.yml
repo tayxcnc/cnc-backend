@@ -5,19 +5,24 @@
 # with it: its own runtime identity, its own deployer, its own database user,
 # its own secrets, its own bucket and its own Artifact Registry repository.
 #
+# Despite its name, tayxcnc-cnc-staging is the live service customers and staff
+# use. Since 2026-12-12 it deploys from `main` only, by the founder's decision:
+# `main` is the production branch, and `develop` is where work is integrated
+# and tested before a release (`develop` → `main`), with no deploy of its own.
+#
 # Migrations are deliberately absent. `prisma migrate deploy` is run by a person
-# against staging, before the merge that needs it, never as a step here: a
-# deploy that migrates on its way past gives no one the chance to read the
-# plan, and Cloud Run can start several instances at once, so an automatic
-# migration races itself.
+# against the live database, before the `develop` → `main` merge that needs it,
+# never as a step here: a deploy that migrates on its way past gives no one the
+# chance to read the plan, and Cloud Run can start several instances at once,
+# so an automatic migration races itself.
 
 name: Deploy to staging
 
 on:
   push:
-    branches: [develop]
+    branches: [main]
 
-# Two pushes to develop in quick succession would otherwise race to deploy, and
+# Two pushes to main in quick succession would otherwise race to deploy, and
 # the older image could land last. Newer wins; the in-flight one is not
 # cancelled, because a half-finished `gcloud run deploy` is worse than a
 # superseded one.
@@ -33,7 +38,7 @@ jobs:
   # GCP_PROJECT_ID repository secrets.
   #
   # No `environment:` key. The deployer trusts the token subject
-  # repo:tayxcnc@312678855/cnc-backend@1415513595:ref:refs/heads/develop
+  # repo:tayxcnc@312678855/cnc-backend@1415513595:ref:refs/heads/main
   # (GitHub's immutable form, with owner and repository ids) and nothing else; an
   # environment would change the subject and the deploy would fail to
   # authenticate.
@@ -122,7 +127,7 @@ jobs:
       # **Both --set-env-vars and --set-secrets replace their whole collection
       # on every deploy.** They manage separate collections, so neither clears
       # the other, but a value added to a running service with
-      # `gcloud run services update` is gone at the next push to develop. Add
+      # `gcloud run services update` is gone at the next push to main. Add
       # values here, never by hand. A secret mounted here that does not exist
       # in Secret Manager fails the deploy at this step, which is the loud
       # failure and the one to prefer over a revision that will not start: so
@@ -135,7 +140,7 @@ jobs:
       # rather than defaulted: with NODE_ENV=production and no CNC_ENV,
       # CncConfigService refuses to boot. That is why this line exists rather
       # than a `gcloud run services update` after the fact, which the next push
-      # to develop would erase.
+      # to main would erase.
       #
       # CNC_SWEEP_TOKEN is the shared secret Cloud Scheduler presents to the
       # sweep routes. Required on a deployed environment: the guard refuses

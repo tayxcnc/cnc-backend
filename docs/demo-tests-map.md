@@ -18,6 +18,14 @@ assertions are split across two or three backend tests (one command each),
 all of them are listed, joined by `+`. Most ported tests keep the demo's
 title word for word.
 
+**One demo rule was changed by the founder.** `domain.test.cjs`'s "a
+booking keeps its table for the whole date until staff free it" was
+superseded by the corrections of 2026-12-10 (#6): a booking holds its
+table from its time for 3 hours. Its row points at the test of the new
+rule, which still checks what the demo did within a hold (a second
+booking refused, another table and date free, a cancelled booking freeing
+the table).
+
 **Ten have no server counterpart.** Four stay in the staff app's own
 suite (`staff app only`): one `ux.test.cjs` test of a screen choice kept in
 the browser, and the three `exports.test.cjs` tests of the CSV and PDF
@@ -80,7 +88,7 @@ run.
 | `domain.test.cjs` | cancelling a reservation before arrival takes no deposit and records no refund | `test/reception.e2e-spec.ts` | "cancelling a reservation before arrival takes no deposit and records no refund" |
 | `domain.test.cjs` | a hold never marks a no show by itself; staff mark it after the booking time; occupied seating never expires | `test/reception.e2e-spec.ts` | "a hold never marks a no show by itself; staff mark it after the booking time" + "paid seating stays occupied until reception manually releases it" |
 | `domain.test.cjs` | settings default to the agreed delivery fees, no deposit and a 3 hour hold | `test/c4-demo-ports.e2e-spec.ts` | "settings default to the agreed delivery fees, no deposit and a 3 hour hold" |
-| `domain.test.cjs` | a booking keeps its table for the whole date until staff free it | `test/reception.e2e-spec.ts` | "a booking keeps its table for the whole date until staff free it" |
+| `domain.test.cjs` | a booking keeps its table for the whole date until staff free it | `test/reception.e2e-spec.ts` | "a booking holds its table from its time for 3 hours, not the whole date (#6)" |
 | `domain.test.cjs` | check in stays open for the whole booking date | `test/reception.e2e-spec.ts` | "check in stays open for the whole booking date" |
 | `domain.test.cjs` | split settlement records exact component amounts | `test/order-payments.e2e-spec.ts` | "split settlement records exact component amounts" |
 | `domain.test.cjs` | a carried order may confirm its frozen items after midnight and then pay | `test/orders.e2e-spec.ts`, `test/c4-demo-ports.e2e-spec.ts` | "a carried order may confirm its frozen items after midnight, under its own date" + "midnight uses Lagos time and freezes yesterday items while allowing settlement" |

@@ -422,7 +422,9 @@ They are here so the first card that builds it starts from the rule.
   production that is data loss. `npm run db:migrate` is `migrate dev`.
 - **Staging and production are migrated with `migrate deploy`, run by hand
   through the Cloud SQL proxy, before the merge that needs the migration, on
-  the founder's go-ahead** (plan §12.3, §15). Never from CI, never from the
+  the founder's go-ahead** (plan §12.3, §15). For the live service that
+  merge is the `develop` → `main` release (since 2026-12-12; see
+  *Infrastructure*). Never from CI, never from the
   deploy workflow, never from the container: a deploy that migrates on its
   way past gives no one the chance to read the plan, and Cloud Run starts
   several instances at once, so an automatic migration races itself. Before
@@ -569,7 +571,10 @@ They are here so the first card that builds it starts from the rule.
   `uniqueViolationTargets` read a clash as its fields, so the service
   answers 409 with the domain's sentence rather than 500. `prisma migrate
   diff` ignores a partial index, so the schema cannot express it and the
-  diff still prints an empty migration.
+  diff still prints an empty migration. *Since 2026-12-12 the booking
+  rule is the exclusion constraint `Reservation_tableId_window_excl`
+  instead (a booking holds 3 hours, not a date; *Reception*), read by its
+  name with `isExclusionViolation`.*
 
 ## Auth *(from C3)*
 
@@ -2963,15 +2968,30 @@ They are here so the first card that builds it starts from the rule.
   own note) binds the web and the app only too: Reception is the team those
   guests are sent to. Pure, so the time rules are unit-tested at fixed
   instants rather than waiting for a clock.
-- **One active booking per table and date is decided by the partial unique
-  index `Reservation_tableId_businessDate_key`, and its clash is answered
-  409 with the domain's sentence, never 500** ("This position is already
-  reserved for that date…" for Reception, the website's "Someone has just
-  taken this place…" online). The service checks first only so the demo's
-  sentences come in the demo's order. The e2e race (five bookings at once,
-  one 201) still passes with the check and the table lock removed, and
-  fails with the clash mapping removed: the database, not the check, is
-  what refuses the second booking.
+- **A booking holds its table from its time for 3 hours, decided by the
+  exclusion constraint `Reservation_tableId_window_excl`, and its clash is
+  answered 409 with the domain's sentence, never 500** ("This position is
+  already reserved within 3 hours of that time…" for Reception, the
+  website's "Someone has just taken this place…" online). *Changed by the
+  founder's correction #6 of 2026-12-10*: until then the partial unique
+  index `Reservation_tableId_businessDate_key` held the whole date, so a
+  7pm booking blocked lunch. The window is the wall-clock start in Jos to
+  180 minutes later (`BOOKING_HOLD_MINUTES`, the same number as the
+  migration's), so a late hold runs past midnight and the checks read the
+  day before and after (`neighbourDates`). The constraint needs
+  `btree_gist`, a trusted extension the database's owner creates. Its
+  refusal has no Prisma code and is recognised by its name
+  (`isExclusionViolation`). The service checks first only so the demo's
+  sentences come in the demo's order; the e2e race (five bookings at once,
+  one 201) is what shows the database refusing the second booking.
+- **Guests seated now are taken to hold 3 hours from when they sat down,
+  or until now if longer (`seatedWindow`)**, the same assumption as a
+  booking: a booking is refused only if that meets its hold, and a
+  walk-in (`table.allocate`) only if a Confirmed booking's hold meets one
+  from now. Today's floor shows Reserved by that same test, so Reserved
+  on the floor is exactly what refuses a walk-in. The website asks with
+  the guest's arrival time (`GET /venues/:venue/availability?time=`) and
+  is answered for that time.
 - **Every command that books, seats, locks, checks in at, moves a booking
   to or frees a table takes that table's advisory lock first
   (`lockTables`, namespace `cnc:table`, in id order), before it claims any
@@ -2992,7 +3012,22 @@ They are here so the first card that builds it starts from the rule.
   awaiting payment, of any date, and completes the table's Checked In
   bookings, moving their `version`** (plan §7.1 step 6, §7.5). A booking
   another device holds has changed status under it, so that device's next
-  write must be told to refresh; nothing frees a table by itself (D20).
+  write must be told to refresh.
+- **A bill opened on a table seats it, and a seating ends by itself one
+  hour after the last of the table's bills since it began is settled,
+  with none still open** (the founder's correction #9 of 2026-12-10,
+  which replaced D20's "nothing frees a table by itself" there;
+  `src/reception/table-release.ts`). `order.create` with a table takes
+  the table's lock and, when no seating is open, opens an Occupied one
+  (`fromBill`, party 0, the bill's guest); the bill is never refused. A
+  check-in at that table takes the bill's seating over rather than being
+  refused. Nothing is scheduled: the reads (floor, website, overview,
+  bell) treat a due seating as ended, and each command that needs the
+  table ends it first (`endDueSeating`, at the instant it became due, no
+  closer, recorded as `table.release` by "Automatic release"). Reception
+  or a manager may still release sooner. Any Open or awaiting-payment
+  bill also makes the table Occupied on today's floor, so a bill opened
+  before this change shows too.
 - **The floor's status is `floorStatus` (plan §7.5): Locked whenever a
   Locked seating holds the table, Occupied for guests seated today only,
   then Reserved for a Confirmed or Checked In booking on the date, else
@@ -3006,7 +3041,17 @@ They are here so the first card that builds it starts from the rule.
   11 needs the reminder, so the route starts with this one item and C8-2
   adds the rest of plan §9.1 beside it, each with its own roles (done:
   *The staff bell*); the floor's seating carries `reminderDue` for the
-  same rule.
+  same rule. Guests seated from a booking are reminded when its 3 hours
+  are up instead ("Booth 1 · Ada's 19:00 booking has had its 3 hours…",
+  #6), and a seating that has ended by itself (#9) is not asked about.
+- **The no-show reminder: a Confirmed booking an hour past its time is on
+  the bell of Reception and the managers** ("RSV-000012 · Ada, 19:00 at
+  Booth 1, has not checked in. Mark it as a no-show if they are not
+  coming.", the founder's correction #6 of 2026-12-10;
+  `NO_SHOW_REMINDER_MINUTES`). Computed on read beside the Free Table
+  Reminder, today's and yesterday's bookings, and gone once the booking
+  is checked in, cancelled or marked. Nothing marks a booking by itself:
+  only Reception knows whether the guests are coming.
 - **A guest's phone is kept as `guestPhone` writes it: a Nigerian mobile
   number in its one form (`0` plus 10 digits) however it was typed, any
   other number as typed; a guest's email is trimmed and lower-cased.** The
@@ -4261,12 +4306,20 @@ digests instead: a push at midnight would wake people).
   policy forbids creating them) and never `credentials_json` in a workflow.
   CNC gets one new `workloadIdentityUser` binding on its deployer, on the
   existing pool and provider, **for the subject
-  `repo:tayxcnc@312678855/cnc-backend@1415513595:ref:refs/heads/develop`
-  only**, not the whole repository. Only a push to `develop` deploys staging,
+  `repo:tayxcnc@312678855/cnc-backend@1415513595:ref:refs/heads/main`
+  only**, not the whole repository. Only a push to `main` deploys staging,
   so a workflow on any other branch, including one a pull request adds,
   cannot impersonate the deployer. The deploy job must therefore never gain
   an `environment:` key: that changes the token's subject to
   `…:environment:<name>` and the binding stops matching.
+- **The live service deploys from `main`, not `develop` (founder's
+  decision, 2026-12-12).** tayxcnc-cnc-staging is the service customers
+  use, so `main` is the production branch and `develop` is for
+  integration and testing only; nothing deploys from it. A release is the
+  `develop` → `main` merge, and a migration it needs is applied before
+  that merge. The switch needed the deployer's binding moved from the
+  `refs/heads/develop` subject to `refs/heads/main` **before** the first
+  release after it, or that release's deploy is refused at the auth step.
 - **This repository issues GitHub's immutable OIDC subject**, with the owner
   and repository ids after `@` (`gh api
   repos/tayxcnc/cnc-backend/actions/oidc/customization/sub` shows
@@ -4503,6 +4556,38 @@ must never be able to take TAY staging down:
 Gaps found on TAY's side (project-wide grants, the shared cookie domain,
 TAY's unbounded pool) are reported to the founder as Q23, never fixed from
 here.
+
+## The founder's corrections of 2026-12-10
+
+The founder's corrections file lists eleven CNC items. They land in
+batches; each rule below names its item.
+
+- **Only the Cashier, Managers and the Owner see naira on the overview
+  (`seesOverviewMoney`, `src/auth/staff-roles.ts`; #4).** Every other role
+  keeps its counts, and `sales.totalKobo`, `outstanding.totalKobo` and each
+  open order's `balanceKobo` come back `null`. The figures are withheld by
+  the server, not hidden by the screen, because the overview is read by
+  roles that should never receive the sales take.
+- **A bill sent to payment is "Awaiting Payment" in the history, and a
+  part payment "Part Paid" (#5, #8).** `order.payment` read "Payment
+  Received" though no money had been taken. `OrderStatus.PAYMENT` reads
+  "Awaiting Payment" in every change sentence (`ENUM_LABELS`), which is
+  what the POS cards and filter tabs call it. The overview's open orders
+  carry `partPaid` (non-reversed money taken, as the till's `partPaid`), so
+  a part-paid bill is never shown as Awaiting Payment. The founder named
+  the label "Part Payment"; the POS cards say "Part Paid", and the history
+  follows the cards, which was the point of the item.
+- **Waste has nine reasons (#11): Returned by guest, Staff meal and
+  Complimentary were added before Other**, by `ALTER TYPE … ADD VALUE …
+  BEFORE 'OTHER'`, so the enum keeps the forms' order.
+- **A booking holds its table from its time for 3 hours, Reception is
+  reminded to free it when they are up and to mark a no-show an hour
+  after the time (#6).** The rules, the constraint and the website's
+  `time` are under *Reception: bookings, table sessions and the floor*.
+- **An open bill occupies its table, and the table frees itself an hour
+  after its bills are all settled (#9)**, by the founder's decision of
+  2026-12-12 to let it free itself (overriding D20 there); Reception or a
+  manager can still free it sooner. Also under *Reception*.
 
 ## Making changes to source files
 

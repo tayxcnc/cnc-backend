@@ -148,10 +148,10 @@ export class ReservationsController {
   @ApiResponse({
     status: 409,
     description:
-      '"This position is already reserved for that date. A booking keeps ' +
-      'its table until staff free it.", "This position is locked.", ' +
-      '"Guests are at this position now. Free it before booking it for ' +
-      'today.", or a reused Idempotency-Key.',
+      '"This position is already reserved within 3 hours of that time. A ' +
+      'booking holds its table from its time for 3 hours.", "This position ' +
+      'is locked.", "Guests are at this position now. Free it, or book a ' +
+      'later time.", or a reused Idempotency-Key.',
     type: ApiErrorResponse,
   })
   async create(

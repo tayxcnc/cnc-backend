@@ -18,7 +18,9 @@ import {
 import { parseIsoDate } from '../src/common/calendar-date';
 import { CncPrismaService } from '../src/prisma/cnc-prisma.service';
 import { drawNumber } from '../src/prisma/sequences';
+import { isExclusionViolation } from '../src/prisma/exclusion-violation';
 import { uniqueViolationTargets } from '../src/prisma/unique-violation';
+import { BOOKING_WINDOW_CONSTRAINT } from '../src/reception/reservations.service';
 import { createTestApp } from './create-test-app';
 import { createStaffAccount } from './staff-fixtures';
 
@@ -136,7 +138,9 @@ describe('C4 core schema (e2e)', () => {
       (error: unknown) => error,
     );
 
-  describe('one active booking per table per date', () => {
+  // The founder's correction #6 of 2026-12-10: a booking holds its table
+  // from its time for 3 hours, by `Reservation_tableId_window_excl`.
+  describe('one active booking per table per 3-hour window', () => {
     let day = 0;
 
     /** A date of its own for each test, so they never meet. */
@@ -148,6 +152,7 @@ describe('C4 core schema (e2e)', () => {
     const booking = async (
       businessDate: Date,
       status: ReservationStatus = ReservationStatus.CONFIRMED,
+      startMinutes = 720,
     ) =>
       prisma.reservation.create({
         data: {
@@ -156,7 +161,7 @@ describe('C4 core schema (e2e)', () => {
           name: 'Probe Guest',
           phone: '08031234567',
           businessDate,
-          startMinutes: 720,
+          startMinutes,
           party: 2,
           status,
           source: ReservationSource.RECEPTION,
@@ -165,27 +170,50 @@ describe('C4 core schema (e2e)', () => {
         },
       });
 
-    it('refuses a second confirmed booking for the same table and date, as a clash on those fields', async () => {
+    const isWindowClash = (error: unknown) =>
+      isExclusionViolation(error, BOOKING_WINDOW_CONSTRAINT);
+
+    it('refuses a second confirmed booking whose 3 hours meet the first, by the window constraint', async () => {
       const date = nextDate();
       await booking(date);
 
-      const clash = await failureOf(booking(date));
+      const clash = await failureOf(booking(date, undefined, 720 + 179));
 
       expect(clash).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
-      expect(uniqueViolationTargets(clash)).toEqual([
-        'tableId',
-        'businessDate',
-      ]);
+      expect(isWindowClash(clash)).toBe(true);
+    });
+
+    it('takes a second booking of the table from the moment the first one’s 3 hours end', async () => {
+      const date = nextDate();
+      await booking(date);
+
+      await expect(booking(date, undefined, 720 + 180)).resolves.toMatchObject({
+        status: ReservationStatus.CONFIRMED,
+      });
+      expect(
+        isWindowClash(await failureOf(booking(date, undefined, 720 - 179))),
+      ).toBe(true);
+    });
+
+    it('carries a late hold past midnight into the next date', async () => {
+      const date = nextDate();
+      await booking(date, undefined, 23 * 60);
+
+      const nextDay = new Date(date.getTime() + 24 * 60 * 60 * 1000);
+
+      expect(
+        isWindowClash(await failureOf(booking(nextDay, undefined, 60))),
+      ).toBe(true);
+      await expect(booking(nextDay, undefined, 120)).resolves.toMatchObject({
+        status: ReservationStatus.CONFIRMED,
+      });
     });
 
     it('counts a checked-in booking as active too', async () => {
       const date = nextDate();
       await booking(date, ReservationStatus.CHECKED_IN);
 
-      expect(uniqueViolationTargets(await failureOf(booking(date)))).toEqual([
-        'tableId',
-        'businessDate',
-      ]);
+      expect(isWindowClash(await failureOf(booking(date)))).toBe(true);
     });
 
     it('lets the table be booked again once a booking is cancelled, completed or a no show', async () => {

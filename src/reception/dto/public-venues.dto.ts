@@ -4,10 +4,14 @@ import { TableKind } from '../../../generated/cnc-client';
 import { Checked, calendarDate } from '../../common/checked';
 import { isSent } from '../../common/is-sent';
 import {
+  CLOCK,
   PUBLIC_TABLE_STATUSES,
   type PublicTableStatus,
 } from '../reservation-rules';
-import { RESERVATION_DATE_MESSAGE } from '../reception-messages';
+import {
+  ARRIVAL_TIME_MESSAGE,
+  RESERVATION_DATE_MESSAGE,
+} from '../reception-messages';
 
 /** A table as the booking page shows it. */
 export class PublicTableResponse {
@@ -64,6 +68,24 @@ export class AvailabilityQuery {
   @ValidateIf(isSent)
   @Checked(calendarDate(RESERVATION_DATE_MESSAGE))
   date?: string;
+
+  @ApiPropertyOptional({
+    example: '19:00',
+    description:
+      'The arrival time the guest is looking at (HH:mm). With it, a table ' +
+      'is RESERVED only when a booking’s 3-hour hold meets one from that ' +
+      'time, and OCCUPIED only when the guests seated now are taken to ' +
+      'stay into it (the founder’s correction #6 of 2026-12-10). Without ' +
+      'it, any booking that date reserves the table (today: any booking ' +
+      'holding it from now).',
+  })
+  @ValidateIf(isSent)
+  @Checked((value) =>
+    typeof value === 'string' && CLOCK.test(value)
+      ? null
+      : ARRIVAL_TIME_MESSAGE,
+  )
+  time?: string;
 }
 
 /** One table's state on the date. */

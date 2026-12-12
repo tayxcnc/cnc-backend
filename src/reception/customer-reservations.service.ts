@@ -317,11 +317,14 @@ export class CustomerReservationsService {
             }
           }
 
-          if (dateMoved) {
+          // A booking holds its time plus 3 hours (#6), so a new time can
+          // meet another booking's hold as a new date can.
+          if (dateMoved || next.startMinutes !== before.startMinutes) {
             await this.reservations.assertTableFree(
               tx,
               row.tableId,
               nextDate,
+              next.startMinutes,
               id,
               {
                 booked: takenMessage,

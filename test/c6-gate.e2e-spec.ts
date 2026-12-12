@@ -194,15 +194,24 @@ describe('the C6 gate (e2e)', () => {
       .set(auth)
       .send(body);
 
-  const availability = async (venue: string, date: string) =>
+  const availability = async (venue: string, date: string, time?: string) =>
     (
       await request(server())
-        .get(`/api/v1/venues/${venue}/availability?date=${date}`)
+        .get(
+          `/api/v1/venues/${venue}/availability?date=${date}` +
+            (time === undefined ? '' : `&time=${time}`),
+        )
         .expect(200)
     ).body as Availability;
 
-  const publicStatus = async (venue: string, code: string, date: string) =>
-    (await availability(venue, date)).tables.find(
+  /** A table's state on the website, for an arrival at `time` when given (#6). */
+  const publicStatus = async (
+    venue: string,
+    code: string,
+    date: string,
+    time?: string,
+  ) =>
+    (await availability(venue, date, time)).tables.find(
       (table) => table.code === code,
     )?.status;
 
@@ -353,7 +362,14 @@ describe('the C6 gate (e2e)', () => {
     });
     expect(webBooking.number).toMatch(/^RSV-\d{6}$/);
 
-    expect(await publicStatus('lounge', 'TDS1', today())).toBe('RESERVED');
+    // A booking holds its table from 19:00 for 3 hours (#6): taken for an
+    // arrival at 20:00, still free for lunch (the gate runs at noon).
+    expect(await publicStatus('lounge', 'TDS1', today(), '20:00')).toBe(
+      'RESERVED',
+    );
+    expect(await publicStatus('lounge', 'TDS1', today(), '12:30')).toBe(
+      'AVAILABLE',
+    );
     expect((await myBookings()).map((booking) => booking.id)).toContain(
       webBooking.id,
     );
@@ -362,7 +378,9 @@ describe('the C6 gate (e2e)', () => {
   it('3. shows the booking to Reception within one read of the floor', async () => {
     const table = await floorTable('TDS1');
 
-    expect(table.status).toBe('RESERVED');
+    // At noon a 19:00 booking does not yet hold the table (#6): the floor
+    // lists it, and shows the table Reserved only from 16:00.
+    expect(table.status).toBe('AVAILABLE');
     expect(table.reservations).toEqual([
       expect.objectContaining({
         id: webBooking.id,

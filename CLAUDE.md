@@ -81,6 +81,7 @@ Every entry below is a pointer, not a rule. Read the named section of
 | Web push: the `PushMessage` queue and its savepoint, the catalogue, the free-text (privacy) rule and branded inputs, D1 to D14, the push-service host allowlist, the staff window, the push sweep, `CNC_VAPID_*` | Web push (and Configuration for `CNC_VAPID_*`) |
 | The allowlist, rejection, credentials, methods, headers | CORS |
 | Region, service accounts, WIF, `--set-secrets`, placeholders | Infrastructure |
+| The live service deploys from `main` (since 2026-12-12); `develop` deploys nothing | Infrastructure |
 | Photos, `PhotoStore`, the media bucket and its test fake | Infrastructure |
 | Staff accounts: R2, session revocation, first passwords, QR reissue | Auth |
 | Staff ID cards and the QR payload; the sweep routes and the tokens sweep | Auth |
@@ -94,6 +95,7 @@ Every entry below is a pointer, not a rule. Read the named section of
 | Branches, merges, PRs, commit identity, hooks, attribution | Git and workflow |
 | Local Postgres, the proxy port, secret handling, clean clones | Local environment |
 | What may be called verified | Verification |
+| The founder's corrections of 2026-12-10: overview money by role, the Awaiting Payment and Part Paid labels, the waste reasons, the 3-hour booking hold and its reminders (#6), the bill-occupied table and its release an hour after settling (#9) | The founder's corrections of 2026-12-10 (and Reception for #6, #9) |
 
 **Isolation** is the one thing to internalise rather than look up: CNC and TAY
 share no data layer, no auth realm and no environment. CNC never reads a

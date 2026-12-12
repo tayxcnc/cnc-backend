@@ -114,6 +114,12 @@ export interface OpenBill {
   status: typeof OrderStatus.OPEN | typeof OrderStatus.PAYMENT;
   /** The demo's `balanceDue`: due less non-reversed payments, never below 0. */
   balanceKobo: number;
+  /**
+   * Money already taken against it (non-reversed payments above zero), as
+   * the till's `partPaid` is: the screens call such a bill Part Paid, never
+   * Awaiting Payment (the founder's corrections of 2026-12-10, CNC #8).
+   */
+  partPaid: boolean;
 }
 
 /**
@@ -127,7 +133,7 @@ export async function openBills(
   department: Department | null,
 ): Promise<OpenBill[]> {
   const open = await prisma.$queryRaw<
-    (Omit<OpenBill, 'balanceKobo'> &
+    (Omit<OpenBill, 'balanceKobo' | 'partPaid'> &
       TotalsRates & { subtotal: bigint; paid: bigint })[]
   >`
       SELECT o."id", o."number", o."department"::text AS "department",
@@ -162,5 +168,6 @@ export async function openBills(
       totalsFromSubtotal(kobo(bill.subtotal), bill).dueKobo,
       kobo(bill.paid),
     ),
+    partPaid: kobo(bill.paid) > 0,
   }));
 }

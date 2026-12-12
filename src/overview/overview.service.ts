@@ -7,21 +7,17 @@ import {
   StaffRole,
   StockLocation,
   TaskStatus,
-  TableSessionStatus,
 } from '../../generated/cnc-client';
 import type { StaffPrincipal } from '../auth/staff-principal';
-import { isManager } from '../auth/staff-roles';
+import { isManager, seesOverviewMoney } from '../auth/staff-roles';
 import { reportPeriod, type ReportPeriod } from '../common/report-period';
 import { watToday } from '../common/wat';
 import { KitchenCrosscheckService } from '../kitchen/kitchen-crosscheck.service';
 import { departmentShares } from '../orders/order-totals';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { PurchasesService } from '../purchasing/purchases.service';
-import {
-  clockText,
-  floorStatus,
-  HOLDING_STATUSES,
-} from '../reception/reservation-rules';
+import { tableStatuses } from '../reception/floor-now';
+import { clockText } from '../reception/reservation-rules';
 import {
   kobo,
   openBills,
@@ -151,6 +147,10 @@ export class OverviewService {
     const department =
       actor.role === StaffRole.BARTENDER ? Department.BAR : null;
     const kitchen = actor.role === StaffRole.KITCHEN;
+    // CNC #4 (the founder's corrections of 2026-12-10): only the Cashier,
+    // Managers and the Owner see naira here; every other role keeps the
+    // counts, with each kobo figure null.
+    const money = seesOverviewMoney(actor.role);
     const today = watToday(now);
 
     const settled = SETTLED_WIDGETS.some(
@@ -166,7 +166,7 @@ export class OverviewService {
 
     const floor =
       shows('occupancy') || shows('service')
-        ? await this.floor(today, shows('service'))
+        ? await this.floor(now, shows('service'))
         : null;
 
     const bookings =
@@ -179,14 +179,17 @@ export class OverviewService {
       to: period.toIso,
       scope: manager ? 'FULL' : 'BASIC',
       widgets,
-      sales: shows('sales') && !kitchen ? settled!.sales : null,
+      sales:
+        shows('sales') && !kitchen ? withMoney(settled!.sales, money) : null,
       kitchenEntries:
         shows('sales') && kitchen
           ? await this.prisma.kitchenEntry.count({
               where: { businessDate: today },
             })
           : null,
-      outstanding: shows('outstanding') ? outstanding(open!) : null,
+      outstanding: shows('outstanding')
+        ? withMoney(outstanding(open!), money)
+        : null,
       occupancy: shows('occupancy') ? floor!.occupancy : null,
       arrivals: shows('arrivals') ? bookings!.length : null,
       trend: shows('trend') ? settled!.trend : null,
@@ -203,7 +206,8 @@ export class OverviewService {
             department: bill.department,
             label: bill.label,
             status: bill.status,
-            balanceKobo: bill.balanceKobo,
+            partPaid: bill.partPaid,
+            balanceKobo: money ? bill.balanceKobo : null,
           }))
         : null,
       nextArrivals: shows('nextArrivals') ? bookings! : null,
@@ -338,12 +342,13 @@ export class OverviewService {
 
   /**
    * Occupied Positions and Service at a Glance: every active table now,
-   * as Reception's floor shows it today (`floorStatus`: Locked, Occupied,
-   * Reserved by a Confirmed or Checked In booking today, else Available),
-   * counted by room in the floor's room order.
+   * as Reception's floor shows it today (`tableStatuses`: Locked; Occupied
+   * by guests or an open bill; Reserved while a Confirmed booking's hold
+   * meets a walk-in's from now; else Available), counted by room in the
+   * floor's room order.
    */
   private async floor(
-    today: Date,
+    now: Date,
     withVenues: boolean,
   ): Promise<{
     occupancy: OverviewOccupancyResponse;
@@ -353,14 +358,14 @@ export class OverviewService {
       where: { active: true },
       select: { id: true, venueId: true },
     });
-    const sessions = await this.prisma.tableSession.findMany({
-      where: { endedAt: null, table: { active: true } },
-      select: { tableId: true, status: true },
-    });
+    const statuses = await tableStatuses(
+      this.prisma,
+      tables.map((table) => table.id),
+      { now, businessDate: watToday(now), window: null },
+    );
     const occupancy = {
-      occupied: sessions.filter(
-        (session) => session.status === TableSessionStatus.OCCUPIED,
-      ).length,
+      occupied: [...statuses.values()].filter((status) => status === 'OCCUPIED')
+        .length,
       tables: tables.length,
     };
 
@@ -370,13 +375,6 @@ export class OverviewService {
       orderBy: [{ sort: 'asc' }, { slug: 'asc' }],
       select: { id: true, slug: true, staffName: true },
     });
-    const booked = await this.prisma.reservation.findMany({
-      where: { businessDate: today, status: { in: HOLDING_STATUSES } },
-      distinct: ['tableId'],
-      select: { tableId: true },
-    });
-    const bookedTables = new Set(booked.map((row) => row.tableId));
-    const sessionOf = new Map(sessions.map((row) => [row.tableId, row.status]));
 
     return {
       occupancy,
@@ -386,11 +384,7 @@ export class OverviewService {
         for (const table of tables) {
           if (table.venueId !== venue.id) continue;
 
-          const status = floorStatus({
-            session: sessionOf.get(table.id) ?? null,
-            isToday: true,
-            booked: bookedTables.has(table.id),
-          });
+          const status = statuses.get(table.id)!;
 
           counts[status.toLowerCase() as keyof typeof counts] += 1;
         }
@@ -554,6 +548,14 @@ export class OverviewService {
 }
 
 /** Outstanding Bills: what every open bill still owes, and how many. */
+/** A money-and-count figure with its naira taken out for a role that sees none (CNC #4). */
+function withMoney(
+  figure: OverviewMoneyCountResponse,
+  money: boolean,
+): OverviewMoneyCountResponse {
+  return money ? figure : { ...figure, totalKobo: null };
+}
+
 function outstanding(bills: readonly OpenBill[]): OverviewMoneyCountResponse {
   return {
     totalKobo: bills.reduce((sum, bill) => sum + bill.balanceKobo, 0),

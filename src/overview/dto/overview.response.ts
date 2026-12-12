@@ -20,7 +20,14 @@ export enum AttentionKey {
 }
 
 export class OverviewMoneyCountResponse {
-  @ApiProperty() totalKobo!: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Null for a role that sees no money: only the Cashier, Managers and ' +
+      'the Owner do (the founder’s corrections of 2026-12-10, CNC #4).',
+  })
+  totalKobo!: number | null;
   @ApiProperty({ description: 'Bills counted.' }) orders!: number;
 }
 
@@ -91,10 +98,24 @@ export class OverviewOpenOrderResponse {
   label!: string;
   @ApiProperty({
     enum: [OrderStatus.OPEN, OrderStatus.PAYMENT],
-    description: 'OPEN is "Unsettled"; PAYMENT is "Awaiting Payment".',
+    description:
+      'OPEN is "Unsettled"; PAYMENT is "Awaiting Payment", or "Part Paid" ' +
+      'when `partPaid`.',
   })
   status!: OrderStatus;
-  @ApiProperty({ description: 'What it still owes.' }) balanceKobo!: number;
+  @ApiProperty({
+    description:
+      'Money already taken against it: shown as Part Paid, never Awaiting ' +
+      'Payment (the founder’s corrections of 2026-12-10, CNC #8).',
+  })
+  partPaid!: boolean;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'What it still owes. Null for a role that sees no money (CNC #4).',
+  })
+  balanceKobo!: number | null;
 }
 
 export class OverviewArrivalResponse {
