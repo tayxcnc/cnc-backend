@@ -347,13 +347,18 @@ enum PurchaseStatus {
   FULFILLED
 }
 
-/// Why stock was written off: the staff app's six reasons.
+/// Why stock was written off: the staff app's nine reasons. Returned by
+/// guest, Staff meal and Complimentary are the founder's corrections of
+/// 2026-12-10 (CNC #11).
 enum WasteReason {
   SPOILED
   BURNT
   SPILLED
   BROKEN
   EXPIRED
+  RETURNED_BY_GUEST
+  STAFF_MEAL
+  COMPLIMENTARY
   OTHER
 }
 

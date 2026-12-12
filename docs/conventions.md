@@ -4504,6 +4504,30 @@ Gaps found on TAY's side (project-wide grants, the shared cookie domain,
 TAY's unbounded pool) are reported to the founder as Q23, never fixed from
 here.
 
+## The founder's corrections of 2026-12-10
+
+The founder's corrections file lists eleven CNC items. They land in
+batches; each rule below names its item.
+
+- **Only the Cashier, Managers and the Owner see naira on the overview
+  (`seesOverviewMoney`, `src/auth/staff-roles.ts`; #4).** Every other role
+  keeps its counts, and `sales.totalKobo`, `outstanding.totalKobo` and each
+  open order's `balanceKobo` come back `null`. The figures are withheld by
+  the server, not hidden by the screen, because the overview is read by
+  roles that should never receive the sales take.
+- **A bill sent to payment is "Awaiting Payment" in the history, and a
+  part payment "Part Paid" (#5, #8).** `order.payment` read "Payment
+  Received" though no money had been taken. `OrderStatus.PAYMENT` reads
+  "Awaiting Payment" in every change sentence (`ENUM_LABELS`), which is
+  what the POS cards and filter tabs call it. The overview's open orders
+  carry `partPaid` (non-reversed money taken, as the till's `partPaid`), so
+  a part-paid bill is never shown as Awaiting Payment. The founder named
+  the label "Part Payment"; the POS cards say "Part Paid", and the history
+  follows the cards, which was the point of the item.
+- **Waste has nine reasons (#11): Returned by guest, Staff meal and
+  Complimentary were added before Other**, by `ALTER TYPE … ADD VALUE …
+  BEFORE 'OTHER'`, so the enum keeps the forms' order.
+
 ## Making changes to source files
 
 - **Edit files with the editor tools only. No `sed`, `awk`, `perl` or any

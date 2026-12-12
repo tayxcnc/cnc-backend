@@ -74,7 +74,7 @@ export function isWasteReason(value: unknown): value is WasteReason {
 
 /**
  * The demo's one check on a write-off's figure and reason: a whole
- * quantity above zero and one of the six reasons, refused with `message`
+ * quantity above zero and one of the nine reasons, refused with `message`
  * (`waste.create` and `waste.edit` word it differently). A quantity that
  * would not fit an `Int` column fails the same check rather than reaching
  * Postgres as a 500. Null when both are good.

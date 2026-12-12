@@ -10,7 +10,7 @@ import {
   TableSessionStatus,
 } from '../../generated/cnc-client';
 import type { StaffPrincipal } from '../auth/staff-principal';
-import { isManager } from '../auth/staff-roles';
+import { isManager, seesOverviewMoney } from '../auth/staff-roles';
 import { reportPeriod, type ReportPeriod } from '../common/report-period';
 import { watToday } from '../common/wat';
 import { KitchenCrosscheckService } from '../kitchen/kitchen-crosscheck.service';
@@ -151,6 +151,10 @@ export class OverviewService {
     const department =
       actor.role === StaffRole.BARTENDER ? Department.BAR : null;
     const kitchen = actor.role === StaffRole.KITCHEN;
+    // CNC #4 (the founder's corrections of 2026-12-10): only the Cashier,
+    // Managers and the Owner see naira here; every other role keeps the
+    // counts, with each kobo figure null.
+    const money = seesOverviewMoney(actor.role);
     const today = watToday(now);
 
     const settled = SETTLED_WIDGETS.some(
@@ -179,14 +183,17 @@ export class OverviewService {
       to: period.toIso,
       scope: manager ? 'FULL' : 'BASIC',
       widgets,
-      sales: shows('sales') && !kitchen ? settled!.sales : null,
+      sales:
+        shows('sales') && !kitchen ? withMoney(settled!.sales, money) : null,
       kitchenEntries:
         shows('sales') && kitchen
           ? await this.prisma.kitchenEntry.count({
               where: { businessDate: today },
             })
           : null,
-      outstanding: shows('outstanding') ? outstanding(open!) : null,
+      outstanding: shows('outstanding')
+        ? withMoney(outstanding(open!), money)
+        : null,
       occupancy: shows('occupancy') ? floor!.occupancy : null,
       arrivals: shows('arrivals') ? bookings!.length : null,
       trend: shows('trend') ? settled!.trend : null,
@@ -203,7 +210,8 @@ export class OverviewService {
             department: bill.department,
             label: bill.label,
             status: bill.status,
-            balanceKobo: bill.balanceKobo,
+            partPaid: bill.partPaid,
+            balanceKobo: money ? bill.balanceKobo : null,
           }))
         : null,
       nextArrivals: shows('nextArrivals') ? bookings! : null,
@@ -554,6 +562,14 @@ export class OverviewService {
 }
 
 /** Outstanding Bills: what every open bill still owes, and how many. */
+/** A money-and-count figure with its naira taken out for a role that sees none (CNC #4). */
+function withMoney(
+  figure: OverviewMoneyCountResponse,
+  money: boolean,
+): OverviewMoneyCountResponse {
+  return money ? figure : { ...figure, totalKobo: null };
+}
+
 function outstanding(bills: readonly OpenBill[]): OverviewMoneyCountResponse {
   return {
     totalKobo: bills.reduce((sum, bill) => sum + bill.balanceKobo, 0),
