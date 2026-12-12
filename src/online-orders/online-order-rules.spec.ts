@@ -41,11 +41,14 @@ describe('onlineOrderMode', () => {
 
 describe('webDocketItems', () => {
   it('keeps the Restaurant lines only, in cart order', () => {
-    const items = webDocketItems([
-      line({ menuItemId: 'a', name: 'Suya', option: 'Beef', qty: 2 }),
-      line({ menuItemId: 'd', department: Department.BAR, name: 'Zobo' }),
-      line({ menuItemId: 'b', name: 'Rice' }),
-    ]);
+    const items = webDocketItems(
+      [
+        line({ menuItemId: 'a', name: 'Suya', option: 'Beef', qty: 2 }),
+        line({ menuItemId: 'd', department: Department.BAR, name: 'Zobo' }),
+        line({ menuItemId: 'b', name: 'Rice' }),
+      ],
+      new Set(),
+    );
 
     expect(items).toEqual([
       {
@@ -65,8 +68,23 @@ describe('webDocketItems', () => {
     ]);
   });
 
-  it('is empty for drinks alone', () => {
-    expect(webDocketItems([line({ department: Department.BAR })])).toEqual([]);
+  it('is empty for bought drinks alone', () => {
+    expect(
+      webDocketItems([line({ department: Department.BAR })], new Set()),
+    ).toEqual([]);
+  });
+
+  it('puts a made drink on the docket, in cart order (correction #2)', () => {
+    const items = webDocketItems(
+      [
+        line({ menuItemId: 'd', department: Department.BAR, name: 'Zobo' }),
+        line({ menuItemId: 'j', department: Department.BAR, name: 'Juice' }),
+        line({ menuItemId: 'b', name: 'Rice' }),
+      ],
+      new Set(['j']),
+    );
+
+    expect(items.map((item) => item.menuItemId)).toEqual(['j', 'b']);
   });
 });
 

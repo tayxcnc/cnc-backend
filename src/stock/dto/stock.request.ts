@@ -4,7 +4,12 @@ import { Transform } from 'class-transformer';
 import { IsEnum, IsIn } from 'class-validator';
 import { StockLocation } from '../../../generated/cnc-client';
 import { AdminReason, REASON_MAX_LENGTH } from '../../common/admin-reason';
-import { Checked, requiredText, wholeNumber } from '../../common/checked';
+import {
+  Checked,
+  requiredText,
+  stockQuantity,
+  wholeNumber,
+} from '../../common/checked';
 import {
   LINES_DUPLICATE_MESSAGE,
   ValidLines,
@@ -64,12 +69,13 @@ export class StockIssueRequest {
 
   @ApiProperty({
     description:
-      'Whole packs taken from the Store. The destination receives packs × ' +
-      'the item’s "How Many in One".',
-    example: 1,
-    minimum: 1,
+      'Packs taken from the Store, up to 3 decimal places. The destination ' +
+      'receives packs × the item’s "How Many in One".',
+    example: 1.5,
+    exclusiveMinimum: true,
+    minimum: 0,
   })
-  @Checked(wholeNumber(1, WHOLE_ABOVE_ZERO_MESSAGE))
+  @Checked(stockQuantity(true, WHOLE_ABOVE_ZERO_MESSAGE))
   qty!: number;
 
   @ApiPropertyOptional({
@@ -88,9 +94,11 @@ export class StockCountLineRequest {
   stockItemId!: string;
 
   @ApiProperty({
-    description: 'What was counted: whole packs at the Store, units elsewhere.',
+    description:
+      'What was counted: packs at the Store, units elsewhere, up to 3 ' +
+      'decimal places.',
     minimum: 0,
-    example: 12,
+    example: 2.5,
   })
   counted!: number;
 }
@@ -116,6 +124,7 @@ export class StockCountRequest {
     qtyKey: 'counted',
     minQty: 0,
     qtyMessage: COUNT_WHOLE_MESSAGE,
+    decimals: true,
     emptyMessage: COUNT_EMPTY_MESSAGE,
   })
   counts!: StockCountLineRequest[];
@@ -151,8 +160,13 @@ export class StockAdjustRequest {
   @IsEnum(StockAdjustDirection, { message: ADJUST_DIRECTION_MESSAGE })
   direction!: StockAdjustDirection;
 
-  @ApiProperty({ minimum: 1, example: 1 })
-  @Checked(wholeNumber(1, WHOLE_ABOVE_ZERO_MESSAGE))
+  @ApiProperty({
+    description: 'Up to 3 decimal places.',
+    exclusiveMinimum: true,
+    minimum: 0,
+    example: 0.5,
+  })
+  @Checked(stockQuantity(true, WHOLE_ABOVE_ZERO_MESSAGE))
   qty!: number;
 
   @AdminReason(
@@ -188,6 +202,21 @@ function WholeNumber(
   );
 }
 
+/**
+ * The Reorder Level, in units: zero or more with up to 3 decimal places,
+ * as every stock quantity (the founder's correction #3 of 2026-12-10).
+ */
+function ReorderLevel(message: string): PropertyDecorator {
+  return applyDecorators(
+    ApiProperty({
+      description: 'Reorder Level, in units, up to 3 decimal places.',
+      minimum: 0,
+      example: 2.5,
+    }),
+    Checked(stockQuantity(false, message)),
+  );
+}
+
 /** Body of `POST /staff/stock/items`: `stockitem.create`, a new Kitchen item. */
 export class CreateStockItemRequest {
   @StockText(ITEM_NAME_UNITS_MESSAGE, 'Jollof Rice')
@@ -202,7 +231,7 @@ export class CreateStockItemRequest {
   @WholeNumber(1, ITEM_CONVERSION_MESSAGE, 'How Many in One: units per pack.')
   factor!: number;
 
-  @WholeNumber(0, ITEM_CONVERSION_MESSAGE, 'Reorder Level, in units.')
+  @ReorderLevel(ITEM_CONVERSION_MESSAGE)
   minimum!: number;
 }
 
@@ -221,7 +250,7 @@ export class UpdateStockItemRequest extends VersionedWriteDto {
   )
   factor!: number;
 
-  @WholeNumber(0, ITEM_UNITS_MESSAGE, 'Reorder Level, in units.')
+  @ReorderLevel(ITEM_UNITS_MESSAGE)
   minimum!: number;
 
   @AdminReason('Why the units changed.')

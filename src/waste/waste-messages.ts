@@ -19,9 +19,13 @@ export const BAR_WASTE_ONLY_MESSAGE =
 /** `waste.create` by the Storekeeper for another location (403). */
 export const STORE_WASTE_ONLY_MESSAGE = 'Store staff can log store waste only.';
 
-/** `waste.create`: a quantity that is not whole and above zero, or no waste reason. */
+/**
+ * `waste.create`: a quantity that is not above zero (or has more than
+ * three decimal places), or no waste reason. "Whole" left the sentence
+ * with the founder's correction #3 of 2026-12-10.
+ */
 export const CREATE_QTY_REASON_MESSAGE =
-  'Enter a whole quantity and a waste reason.';
+  'Enter a quantity above zero and a waste reason.';
 
 /** `waste.create`: no item, or one the location does not hold. */
 export const CREATE_ITEM_MESSAGE = 'Select a stock item for this location.';
@@ -34,7 +38,7 @@ export const EDIT_ITEM_MESSAGE = 'Choose an item for this stock location.';
 
 /** `waste.edit`: the same quantity and reason check, in the edit's own words. */
 export const EDIT_QTY_REASON_MESSAGE =
-  'Enter a whole quantity and waste reason.';
+  'Enter a quantity above zero and waste reason.';
 
 /** `waste.status`: a status that is not Pending, Approved or Rejected. */
 export const WASTE_STATUS_MESSAGE = 'Select a waste record and valid status.';

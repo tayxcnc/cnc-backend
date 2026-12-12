@@ -30,6 +30,7 @@ import {
   type IsolatedDatabase,
 } from './isolated-database';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 /**
  * The C4 race tests (card C4-10), through HTTP and against Postgres, with
@@ -213,7 +214,7 @@ describe('C4 races (e2e)', () => {
           where: { stockItemId_location: { stockItemId, location } },
           select: { qty: true },
         })
-      )?.qty ?? 0
+      )?.qty.toNumber() ?? 0
     );
   }
 
@@ -227,7 +228,9 @@ describe('C4 races (e2e)', () => {
       _sum: { qty: true },
     });
 
-    expect(await balance(stockItemId, location)).toBe(sum._sum.qty ?? 0);
+    expect(await balance(stockItemId, location)).toBe(
+      sum._sum.qty?.toNumber() ?? 0,
+    );
   }
 
   const command = (
@@ -319,10 +322,12 @@ describe('C4 races (e2e)', () => {
           await prisma.payment.count({ where: { orderId: bill.id } }),
         ).toBe(1);
         expect(
-          await prisma.stockMovement.findMany({
-            where: { ref: bill.number },
-            select: { type: true, qty: true },
-          }),
+          plainQtys(
+            await prisma.stockMovement.findMany({
+              where: { ref: bill.number },
+              select: { type: true, qty: true },
+            }),
+          ),
         ).toEqual([{ type: StockMovementType.BAR_SALE, qty: -2 }]);
         expect(
           (

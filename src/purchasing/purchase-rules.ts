@@ -1,4 +1,5 @@
 import { PurchaseStatus } from '../../generated/cnc-client';
+import { roundQty } from '../common/stock-qty';
 import { INT4_MAX } from '../prisma/int4';
 
 /**
@@ -44,12 +45,22 @@ export function isApprovedPurchase(status: PurchaseStatus): boolean {
   return APPROVED_PURCHASE_STATUSES.includes(status);
 }
 
+/**
+ * One line's value: packs × cost per pack, to the nearest kobo. Packs take
+ * decimals (the founder's correction #3 of 2026-12-10), so 2.5 packs at
+ * ₦3.33 is 832.5 kobo: each line is rounded half up on its own, so the
+ * total is always the sum of the line totals the screen shows.
+ */
+export function lineTotalKobo(packs: number, costKobo: number): number {
+  return Math.round(roundQty(packs) * costKobo);
+}
+
 /** The demo's `purchaseTotal`: packs × cost per pack over every line, in kobo. */
 export function purchaseTotalKobo(
   lines: readonly { qtyPacks: number; costKobo: number }[],
 ): number {
   return lines.reduce(
-    (total, line) => total + line.qtyPacks * line.costKobo,
+    (total, line) => total + lineTotalKobo(line.qtyPacks, line.costKobo),
     0,
   );
 }
@@ -59,7 +70,7 @@ export function receivedValueKobo(
   lines: readonly { receivedPacks: number; costKobo: number }[],
 ): number {
   return lines.reduce(
-    (total, line) => total + line.receivedPacks * line.costKobo,
+    (total, line) => total + lineTotalKobo(line.receivedPacks, line.costKobo),
     0,
   );
 }
@@ -123,7 +134,7 @@ export function correctionMoves(
         newLines.find((line) => line.stockItemId === stockItemId)?.qtyPacks ??
         0;
 
-      return { stockItemId, qty: next - received };
+      return { stockItemId, qty: roundQty(next - received) };
     })
     .filter((move) => move.qty !== 0);
 }

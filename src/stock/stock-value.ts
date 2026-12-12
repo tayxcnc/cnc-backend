@@ -61,7 +61,9 @@ export async function stockValueKobo(
 
   const price = await barPriceKobo(tx, item);
 
-  if (price !== undefined) return price * size;
+  // Quantities take decimals (the founder's correction #3), so a value is
+  // rounded to the kobo: half a ₦2,500.25 drink is 125,013 kobo.
+  if (price !== undefined) return Math.round(price * size);
 
   const packCostKobo = await latestPackCostKobo(tx, item.id);
 
@@ -99,11 +101,11 @@ export async function stockValueAtKobo(
 
   const price = await barPriceKobo(tx, item);
 
-  if (price !== undefined) return price * item.factor * packs;
+  if (price !== undefined) return Math.round(price * item.factor * packs);
 
   const packCostKobo = await latestPackCostKobo(tx, item.id);
 
-  return packCostKobo === null ? 0 : packCostKobo * packs;
+  return packCostKobo === null ? 0 : Math.round(packCostKobo * packs);
 }
 
 /**

@@ -24,7 +24,8 @@ import {
   OWNER_ONLY_ACTIONS,
 } from '../money-control/money-control.service';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
-import { INT4_MAX } from '../prisma/int4';
+import { decimalQty, QTY_MAX, roundQty, toQty } from '../common/stock-qty';
+import { NOT_MADE_DRINK_STOCK } from '../menu/made-drinks';
 import { claimVersion } from '../prisma/optimistic-version';
 import {
   StockAdjustDirection,
@@ -89,8 +90,13 @@ function auditView(item: StockItemRow) {
     unit: item.unit,
     pack: item.pack,
     factor: item.factor,
-    minimum: item.minimum,
+    minimum: toQty(item.minimum),
   };
+}
+
+/** A stock item as the routes answer it: the reorder level as a number. */
+function stockItemView(item: StockItemRow): StockItemResponse {
+  return { ...item, minimum: toQty(item.minimum) };
 }
 
 /**
@@ -114,7 +120,8 @@ export class StockService {
   /**
    * `GET /staff/stock/balances`: every item the location holds, by name,
    * with its balance (a missing row is zero), the Low Stock flag and, at
-   * the Bar, the drinks on unsettled Bar bills.
+   * the Bar, the drinks on unsettled Bar bills. A made drink's paired Bar
+   * stock is left out: it never moves.
    */
   async balances(
     actor: StaffPrincipal,
@@ -137,6 +144,9 @@ export class StockService {
           : StockKind.KITCHEN;
     const where: Prisma.StockItemWhereInput = {
       ...(kind ? { kind } : {}),
+      // A made drink's paired Bar stock never moves (the founder's
+      // correction #2), so no location lists it.
+      ...NOT_MADE_DRINK_STOCK,
       ...(query.q
         ? { name: { contains: query.q, mode: Prisma.QueryMode.insensitive } }
         : {}),
@@ -156,7 +166,7 @@ export class StockService {
       where: { location, stockItemId: { in: ids } },
       select: { stockItemId: true, qty: true },
     });
-    const qtyOf = new Map(balances.map((b) => [b.stockItemId, b.qty]));
+    const qtyOf = new Map(balances.map((b) => [b.stockItemId, toQty(b.qty)]));
     const pending =
       location === StockLocation.BAR
         ? await this.pendingBarQty(ids)
@@ -175,8 +185,8 @@ export class StockService {
           unit: item.unit,
           pack: item.pack,
           factor: item.factor,
-          minimum: item.minimum,
-          low: isLow(location, qty, item.minimum),
+          minimum: toQty(item.minimum),
+          low: isLow(location, qty, toQty(item.minimum)),
           pendingQty:
             location === StockLocation.BAR ? (pending.get(item.id) ?? 0) : null,
           active: item.active,
@@ -266,7 +276,7 @@ export class StockService {
         stockItemId: row.stockItemId,
         stockItemName: row.stockItem.name,
         location: row.location,
-        qty: row.qty,
+        qty: toQty(row.qty),
         type: row.type,
         ref: row.ref,
         staffId: row.staffId,
@@ -299,9 +309,9 @@ export class StockService {
       throw new BadRequestException(ISSUE_ITEM_MESSAGE);
     }
 
-    const units = request.qty * item.factor;
+    const units = roundQty(request.qty * item.factor);
 
-    if (units > INT4_MAX) {
+    if (units > QTY_MAX) {
       throw new BadRequestException(WHOLE_ABOVE_ZERO_MESSAGE);
     }
 
@@ -425,7 +435,7 @@ export class StockService {
       if (item === undefined) continue;
 
       const before = recorded.get(item.id) ?? 0;
-      const difference = line.counted - before;
+      const difference = roundQty(line.counted - before);
 
       if (difference === 0) continue;
 
@@ -575,7 +585,7 @@ export class StockService {
             unit: request.unit,
             pack: request.pack,
             factor: request.factor,
-            minimum: request.minimum,
+            minimum: decimalQty(request.minimum),
           },
           select: STOCK_ITEM_COLUMNS,
         });
@@ -591,7 +601,7 @@ export class StockService {
           tx,
         );
 
-        return item;
+        return stockItemView(item);
       })
       .catch(rethrowStockNameClash);
   }
@@ -625,7 +635,7 @@ export class StockService {
           unit: request.unit,
           pack: request.pack,
           factor: request.factor,
-          minimum: request.minimum,
+          minimum: decimalQty(request.minimum),
         },
         select: STOCK_ITEM_COLUMNS,
       });
@@ -643,7 +653,7 @@ export class StockService {
         tx,
       );
 
-      return updated;
+      return stockItemView(updated);
     });
   }
 }

@@ -18,13 +18,16 @@ assertions are split across two or three backend tests (one command each),
 all of them are listed, joined by `+`. Most ported tests keep the demo's
 title word for word.
 
-**One demo rule was changed by the founder.** `domain.test.cjs`'s "a
+**Four demo rules were changed by the founder.** `domain.test.cjs`'s "a
 booking keeps its table for the whole date until staff free it" was
 superseded by the corrections of 2026-12-10 (#6): a booking holds its
 table from its time for 3 hours. Its row points at the test of the new
 rule, which still checks what the demo did within a hold (a second
 booking refused, another table and date free, a cancelled booking freeing
-the table).
+the table). Three `stock.test.cjs` tests held stock to whole numbers (the
+count, Correct Balance and waste); correction #3 gives every stock
+quantity up to 3 decimal places, so their rows point at the tests of the
+new rule, which still refuse zero, negatives and a fourth decimal place.
 
 **Ten have no server counterpart.** Four stay in the staff app's own
 suite (`staff app only`): one `ux.test.cjs` test of a screen choice kept in
@@ -145,9 +148,9 @@ run.
 | `payments.test.cjs` | settings keep business details and printer width | `test/settings.e2e-spec.ts` | "lets a manager change the printer and an alert, and moves the version" + "never lets the name, the address or the phone end up blank" + "answers out-of-range values in the demo’s words" |
 | `stock.test.cjs` | kitchen requests whole purchase units and the store issues them as portions | `test/stock-requests.e2e-spec.ts` | "kitchen requests whole purchase units and the store issues them as portions" |
 | `stock.test.cjs` | the storekeeper can issue directly to the bar in whole units | `test/c4-demo-ports.e2e-spec.ts` | "the storekeeper can issue directly to the bar in whole units" |
-| `stock.test.cjs` | stock count records only the differences, in whole numbers | `test/stock.e2e-spec.ts` | "stock count records only the differences, in whole numbers" |
-| `stock.test.cjs` | correct balance takes Add or Remove, a whole number and a reason | `test/stock.e2e-spec.ts` | "correct balance takes Add or Remove, a whole number and a reason" |
-| `stock.test.cjs` | waste must be a whole quantity | `src/waste/waste-rules.spec.ts` | "waste must be a whole quantity" |
+| `stock.test.cjs` | stock count records only the differences, in whole numbers | `test/stock.e2e-spec.ts` | "stock count records only the differences, to 3 decimal places (correction #3)" |
+| `stock.test.cjs` | correct balance takes Add or Remove, a whole number and a reason | `test/stock.e2e-spec.ts` | "correct balance takes Add or Remove, a quantity to 3 decimal places and a reason" |
+| `stock.test.cjs` | waste must be a whole quantity | `src/waste/waste-rules.spec.ts` | "takes a decimal quantity, up to 3 places (correction #3)" |
 | `stock.test.cjs` | reception must record a guest email for a reservation | `test/reception.e2e-spec.ts` | "reception must record a guest email for a reservation" |
 | `stock.test.cjs` | a purchase raises a review task for the manager, then a receive task for the store, and both close | `test/purchasing.e2e-spec.ts` | "a purchase raises a review task for the manager, then a receive task for the store, and both close" |
 | `stock.test.cjs` | a new repair raises a task for the manager that closes when fixed | `test/assets-maintenance.e2e-spec.ts` | "a new repair raises a task for the manager that closes when fixed" |

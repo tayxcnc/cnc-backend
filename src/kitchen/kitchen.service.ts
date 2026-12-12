@@ -17,6 +17,7 @@ import { isManager, ROLE_REFUSED_MESSAGE } from '../auth/staff-roles';
 import { ADMIN_REASON_MESSAGE } from '../common/admin-reason';
 import { formatIsoDate, parseIsoDate } from '../common/calendar-date';
 import { LINES_EMPTY_MESSAGE } from '../common/command-lines';
+import { roundQty } from '../common/stock-qty';
 import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
@@ -253,7 +254,7 @@ export class KitchenService {
 
     const next: KitchenLine[] = request.lines.map((line) => ({
       stockItemId: line.stockItemId,
-      qty: line.qty,
+      qty: roundQty(line.qty),
     }));
     await this.assertKitchenPortions(tx, next);
 
@@ -360,7 +361,7 @@ export class KitchenService {
     });
     const portions = all
       .flatMap((row) => parseKitchenLines(row.lines))
-      .reduce((sum, line) => sum + line.qty, 0);
+      .reduce((sum, line) => roundQty(sum + line.qty), 0);
 
     const data: KitchenEntryResponse[] = [];
     for (const row of rows) data.push(await this.toResponse(this.prisma, row));

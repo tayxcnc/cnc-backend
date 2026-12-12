@@ -3,7 +3,7 @@ import {
   StockLocation,
   StockRequestStatus,
 } from '../../generated/cnc-client';
-import { INT4_MAX } from '../prisma/int4';
+import { isStockQty, QTY_MAX, roundQty } from '../common/stock-qty';
 import { issueWithinRequestMessage } from './stock-messages';
 
 /**
@@ -53,25 +53,23 @@ export function isOpenRequest(status: StockRequestStatus): boolean {
 }
 
 /**
- * The demo's check on an issue's packs: a whole number above zero and no
- * more than the request still wants, refused with "Enter a whole number of
- * <pack>s within the remaining request.". The units it puts at the
- * destination (packs × How Many in One) must also fit an `Int` column; a
- * larger figure would reach Postgres as a 500, so it is refused with the
- * same sentence. Null when the packs are good.
+ * The demo's check on an issue's packs: above zero, up to three decimal
+ * places (the founder's correction #3) and no more than the request still
+ * wants, refused with "Enter a number of <pack>s above zero, within the
+ * remaining request.". The units it puts at the destination (packs × How
+ * Many in One) are held under `QTY_MAX` with the same sentence. Null when
+ * the packs are good.
  */
 export function issueProblem(
   qty: unknown,
   request: { qtyPacks: number; issuedPacks: number },
   item: { pack: string; factor: number },
 ): string | null {
-  const remaining = request.qtyPacks - request.issuedPacks;
+  const remaining = roundQty(request.qtyPacks - request.issuedPacks);
   const good =
-    typeof qty === 'number' &&
-    Number.isInteger(qty) &&
-    qty > 0 &&
+    isStockQty(qty, { positive: true }) &&
     qty <= remaining &&
-    qty * item.factor <= INT4_MAX;
+    qty * item.factor <= QTY_MAX;
 
   return good ? null : issueWithinRequestMessage(item.pack);
 }

@@ -9,6 +9,13 @@ import {
   type StockLocation,
   type StockMovementType,
 } from '../../generated/cnc-client';
+import {
+  decimalQty,
+  hasQtyPlaces,
+  QTY_PLACES,
+  roundQty,
+  toQty,
+} from '../common/stock-qty';
 import { asId, asStockItemName, watDay } from '../push/push-input-types';
 import { PushQueueService } from '../push/push-queue.service';
 import { isLow, locationHolds } from './stock-locations';
@@ -24,9 +31,9 @@ export interface StockMove {
   stockItemId: string;
   location: StockLocation;
   /**
-   * A whole number: packs at the Store, units elsewhere. Negative is stock
-   * leaving. Zero moves nothing and writes nothing, as in the demo's
-   * `move`.
+   * Packs at the Store, units elsewhere, with up to three decimal places
+   * (the founder's correction #3 of 2026-12-10). Negative is stock leaving.
+   * Zero moves nothing and writes nothing, as in the demo's `move`.
    */
   qty: number;
   type: StockMovementType;
@@ -78,11 +85,19 @@ export class StockLedgerService {
    * after it, or null when `qty` is zero and nothing moved.
    */
   async move(tx: Tx, move: StockMove): Promise<number | null> {
-    if (!Number.isSafeInteger(move.qty)) {
-      throw new Error(`A stock movement must be whole; got ${move.qty}.`);
+    if (!hasQtyPlaces(move.qty)) {
+      throw new Error(
+        `A stock movement has at most ${QTY_PLACES} decimal places; ` +
+          `got ${move.qty}.`,
+      );
     }
 
-    if (move.qty === 0) return null;
+    const qty = roundQty(move.qty);
+
+    if (qty === 0) return null;
+
+    // An exact decimal, never a float, so the guard below compares exactly.
+    const delta = decimalQty(qty);
 
     const item = await tx.stockItem.findUnique({
       where: { id: move.stockItemId },
@@ -101,14 +116,14 @@ export class StockLedgerService {
 
     await this.ensureBalances(tx, [move.stockItemId], move.location);
 
-    const guarded = move.qty < 0 && move.allowNegative !== true;
-    const rows = await tx.$queryRaw<{ qty: number }[]>`
+    const guarded = qty < 0 && move.allowNegative !== true;
+    const rows = await tx.$queryRaw<{ qty: Prisma.Decimal }[]>`
       UPDATE "StockBalance"
-         SET "qty" = "qty" + ${move.qty},
+         SET "qty" = "qty" + ${delta}::numeric,
              "updatedAt" = (now() AT TIME ZONE 'UTC')
        WHERE "stockItemId" = ${move.stockItemId}
          AND "location" = ${move.location}::"StockLocation"
-         ${guarded ? Prisma.sql`AND "qty" + ${move.qty} >= 0` : Prisma.empty}
+         ${guarded ? Prisma.sql`AND "qty" + ${delta}::numeric >= 0` : Prisma.empty}
    RETURNING "qty"`;
 
     if (rows.length === 0) {
@@ -121,7 +136,7 @@ export class StockLedgerService {
       data: {
         stockItemId: move.stockItemId,
         location: move.location,
-        qty: move.qty,
+        qty: delta,
         type: move.type,
         ref: move.ref,
         staffId: move.staffId,
@@ -129,12 +144,13 @@ export class StockLedgerService {
       select: { id: true },
     });
 
-    const after = Number(rows[0].qty);
-    const before = after - move.qty;
+    const after = toQty(rows[0].qty);
+    const before = roundQty(after - qty);
+    const minimum = toQty(item.minimum);
 
     if (
-      !isLow(move.location, before, item.minimum) &&
-      isLow(move.location, after, item.minimum)
+      !isLow(move.location, before, minimum) &&
+      isLow(move.location, after, minimum)
     ) {
       // The topic is not dispatched: the push sweep sends it.
       await this.push.enqueueStaff(
@@ -178,7 +194,9 @@ export class StockLedgerService {
 
     await this.ensureBalances(tx, ids, location);
 
-    const rows = await tx.$queryRaw<{ stockItemId: string; qty: number }[]>`
+    const rows = await tx.$queryRaw<
+      { stockItemId: string; qty: Prisma.Decimal }[]
+    >`
       SELECT "stockItemId", "qty"
         FROM "StockBalance"
        WHERE "stockItemId" IN (${Prisma.join(ids)})
@@ -186,7 +204,7 @@ export class StockLedgerService {
        ORDER BY "stockItemId"
          FOR UPDATE`;
 
-    return new Map(rows.map((row) => [row.stockItemId, Number(row.qty)]));
+    return new Map(rows.map((row) => [row.stockItemId, toQty(row.qty)]));
   }
 
   /**

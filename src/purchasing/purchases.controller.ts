@@ -155,7 +155,8 @@ export class PurchasesController {
     status: 400,
     description:
       '"Add at least one item.", "Combine duplicate items into one ' +
-      'quantity.", "Quantities must be whole numbers above zero.", ' +
+      'quantity.", "Quantities must be above zero, with up to 3 decimal ' +
+      'places.", ' +
       '"Choose an active vendor for every line.", "Choose a stock item and ' +
       'positive unit cost.", or a missing Idempotency-Key.',
     type: ApiErrorResponse,

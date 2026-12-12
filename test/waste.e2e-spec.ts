@@ -51,6 +51,7 @@ import {
   type IsolatedDatabase,
 } from './isolated-database';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQty, plainQtys } from './stock-rows';
 
 /**
  * Waste (card C5-4) through HTTP and against Postgres: logging at each
@@ -341,7 +342,7 @@ describe('Waste (e2e)', () => {
       select: { qty: true },
     });
 
-    return row?.qty ?? 0;
+    return row?.qty.toNumber() ?? 0;
   }
 
   /** The balance must equal the sum of the item's movements at the location. */
@@ -354,7 +355,9 @@ describe('Waste (e2e)', () => {
       _sum: { qty: true },
     });
 
-    expect(await balance(stockItemId, location)).toBe(sum._sum.qty ?? 0);
+    expect(await balance(stockItemId, location)).toBe(
+      sum._sum.qty?.toNumber() ?? 0,
+    );
   }
 
   async function ledgerRows(actor: Actor) {
@@ -366,10 +369,12 @@ describe('Waste (e2e)', () => {
   }
 
   async function stored(id: string) {
-    return prisma.wasteEntry.findUniqueOrThrow({
-      where: { id },
-      select: { status: true, valueKobo: true, version: true, qty: true },
-    });
+    return plainQty(
+      await prisma.wasteEntry.findUniqueOrThrow({
+        where: { id },
+        select: { status: true, valueKobo: true, version: true, qty: true },
+      }),
+    );
   }
 
   describe('the C5 gate, steps 5 and 6', () => {
@@ -504,7 +509,7 @@ describe('Waste (e2e)', () => {
         ['bartender', entry(K, rice.id, 1.5), 403, BAR_WASTE_ONLY_MESSAGE],
         ['cashier', entry(K, rice.id, 1), 403, BAR_WASTE_ONLY_MESSAGE],
         ['storekeeper', entry(K, rice.id, 1), 403, STORE_WASTE_ONLY_MESSAGE],
-        ['kitchen', entry(K, rice.id, 1.5), 400, CREATE_QTY_REASON_MESSAGE],
+        ['kitchen', entry(K, rice.id, 1.0005), 400, CREATE_QTY_REASON_MESSAGE],
         [
           'kitchen',
           { location: K, stockItemId: rice.id, qty: 1 },
@@ -580,7 +585,7 @@ describe('Waste (e2e)', () => {
         where: { ref: entry.number },
         select: { qty: true, type: true, location: true, staffId: true },
       });
-      expect(movements).toEqual([
+      expect(plainQtys(movements)).toEqual([
         {
           qty: -2,
           type: StockMovementType.WASTE,
@@ -754,7 +759,7 @@ describe('Waste (e2e)', () => {
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: { qty: true, type: true },
       });
-      expect(movements).toEqual([
+      expect(plainQtys(movements)).toEqual([
         { qty: -2, type: StockMovementType.WASTE },
         { qty: 2, type: StockMovementType.WASTE_CORRECTION_RETURN },
         { qty: -1, type: StockMovementType.WASTE_CORRECTION_DEDUCTION },

@@ -126,6 +126,17 @@ export class CreateMenuItemRequest {
 
   @ApiPropertyOptional({
     description:
+      'Made by the kitchen (a juice, an Affogato): a Bar item only. Its ' +
+      'lines go on a kitchen docket and it takes nothing from Bar stock ' +
+      '(the founder’s correction #2 of 2026-12-10). Defaults to false.',
+    example: false,
+  })
+  @ValidateIf(isSent)
+  @IsBoolean({ message: 'made must be true or false.' })
+  made?: boolean;
+
+  @ApiPropertyOptional({
+    description:
       'Text describing the photo, for screen readers; null for none.',
     type: String,
     nullable: true,
@@ -189,6 +200,14 @@ export class UpdateMenuItemRequest extends VersionedWriteDto {
   @ValidateIf(isSent)
   @IsBoolean({ message: 'showOnline must be true or false.' })
   showOnline?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Made by the kitchen: a Bar item only (the founder’s correction #2).',
+  })
+  @ValidateIf(isSent)
+  @IsBoolean({ message: 'made must be true or false.' })
+  made?: boolean;
 
   @ApiPropertyOptional({
     description: 'Text describing the photo; null clears it.',

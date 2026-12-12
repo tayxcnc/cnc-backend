@@ -59,8 +59,8 @@ export class KitchenMappingsController {
     operationId: 'staffKitchenMappings',
     summary: 'Kitchen comparison rules',
     description:
-      'The Restaurant dishes that have a rule, by name, each with its ' +
-      'expected Kitchen portions.',
+      'The Restaurant dishes and made drinks that have a rule, by name, ' +
+      'each with its expected Kitchen portions.',
   })
   @ApiResponse({ status: 200, type: KitchenMappingPageResponse })
   @ApiResponse({
@@ -77,7 +77,7 @@ export class KitchenMappingsController {
   @Put(':menuItemId')
   @ApiParam({
     name: 'menuItemId',
-    description: 'MenuItem.id of a Restaurant dish.',
+    description: 'MenuItem.id of a Restaurant dish or a made drink.',
   })
   @ApiOperation({
     operationId: 'staffKitchenMappingSave',
@@ -90,9 +90,10 @@ export class KitchenMappingsController {
   @ApiResponse({
     status: 400,
     description:
-      '"Choose a food menu item.", "Add at least one item.", "Combine ' +
-      'duplicate items into one quantity.", "Quantities must be whole ' +
-      'numbers above zero." or "Choose a kitchen portion."',
+      '"Choose a food menu item or a made drink.", "Add at least one ' +
+      'item.", "Combine duplicate items into one quantity.", "Quantities ' +
+      'must be above zero, with up to 3 decimal places." or "Choose a ' +
+      'kitchen portion."',
     type: ApiErrorResponse,
   })
   @ApiResponse(UNAUTHORISED)

@@ -449,7 +449,7 @@ describe('C4 core schema (e2e)', () => {
       const stored = await prisma.stockMovement.findUniqueOrThrow({
         where: { id },
       });
-      expect(stored.qty).toBe(2);
+      expect(stored.qty.toNumber()).toBe(2);
     });
 
     it('refuses to truncate the table', async () => {
@@ -478,7 +478,7 @@ describe('C4 core schema (e2e)', () => {
       const stored = await prisma.stockMovement.findUniqueOrThrow({
         where: { id },
       });
-      expect(stored.qty).toBe(2);
+      expect(stored.qty.toNumber()).toBe(2);
     });
 
     it('refuses a comparison rule of zero portions', async () => {

@@ -19,6 +19,7 @@ import {
   DEFAULT_PAGE_SIZE,
 } from '../common/dto/pagination.query';
 import { sentId } from '../common/sent-id';
+import { roundQty, toQty } from '../common/stock-qty';
 import {
   increaseKobo,
   LIMITED_DECISIONS,
@@ -59,6 +60,7 @@ import {
   hasReceived,
   isApprovedPurchase,
   isLineCost,
+  lineTotalKobo,
   purchaseTotalKobo,
   receivedValueKobo,
   receiveTaskTitle,
@@ -114,7 +116,23 @@ const LINE_COLUMNS = {
   receivedPacks: true,
 } satisfies Prisma.PurchaseLineSelect;
 
-type LineRow = Prisma.PurchaseLineGetPayload<{ select: typeof LINE_COLUMNS }>;
+type StoredLine = Prisma.PurchaseLineGetPayload<{
+  select: typeof LINE_COLUMNS;
+}>;
+
+/** A stored line with its packs as numbers (`numeric(14, 3)` columns). */
+type LineRow = Omit<StoredLine, 'qtyPacks' | 'receivedPacks'> & {
+  qtyPacks: number;
+  receivedPacks: number;
+};
+
+function lineRow(line: StoredLine): LineRow {
+  return {
+    ...line,
+    qtyPacks: toQty(line.qtyPacks),
+    receivedPacks: toQty(line.receivedPacks),
+  };
+}
 
 /** A requisition line as a command checked it, ready to store. */
 interface CheckedLine {
@@ -228,9 +246,10 @@ export class PurchasesService {
     const approvedNotReceived = await this.prisma.purchase.count({
       where: { status: PurchaseStatus.APPROVED, archived: false },
     });
-    // A bigint sum (plan §10): a year of deliveries overflows an Int.
+    // A bigint sum (plan §10): a year of deliveries overflows an Int. Each
+    // line rounded to the kobo first, as `lineTotalKobo` does.
     const [received] = await this.prisma.$queryRaw<{ total: bigint }[]>`
-      SELECT COALESCE(SUM("receivedPacks"::bigint * "costKobo"), 0)::bigint AS "total"
+      SELECT COALESCE(SUM(ROUND("receivedPacks" * "costKobo")), 0)::bigint AS "total"
         FROM "PurchaseLine"`;
 
     return {
@@ -652,7 +671,7 @@ export class PurchasesService {
       const storeQty: Record<string, number> = {};
 
       for (const line of lines) {
-        const packs = line.qtyPacks - line.receivedPacks;
+        const packs = roundQty(line.qtyPacks - line.receivedPacks);
 
         if (packs === 0) continue;
 
@@ -940,7 +959,7 @@ export class PurchasesService {
         itemName: item.name,
         vendorId: lineVendor.id,
         vendorName: lineVendor.name,
-        qtyPacks: line.qty,
+        qtyPacks: roundQty(line.qty),
         costKobo: line.costKobo,
       });
     }
@@ -990,12 +1009,14 @@ export class PurchasesService {
     });
   }
 
-  private linesOf(tx: Tx, purchaseId: string): Promise<LineRow[]> {
-    return tx.purchaseLine.findMany({
+  private async linesOf(tx: Tx, purchaseId: string): Promise<LineRow[]> {
+    const lines = await tx.purchaseLine.findMany({
       where: { purchaseId },
       orderBy: { position: 'asc' },
       select: LINE_COLUMNS,
     });
+
+    return lines.map(lineRow);
   }
 
   private async answer(tx: Tx, row: PurchaseRow): Promise<PurchaseResponse> {
@@ -1015,11 +1036,13 @@ export class PurchasesService {
   ): Promise<PurchaseResponse[]> {
     if (rows.length === 0) return [];
 
-    const lines = await client.purchaseLine.findMany({
-      where: { purchaseId: { in: rows.map((row) => row.id) } },
-      orderBy: [{ purchaseId: 'asc' }, { position: 'asc' }],
-      select: LINE_COLUMNS,
-    });
+    const lines = (
+      await client.purchaseLine.findMany({
+        where: { purchaseId: { in: rows.map((row) => row.id) } },
+        orderBy: [{ purchaseId: 'asc' }, { position: 'asc' }],
+        select: LINE_COLUMNS,
+      })
+    ).map(lineRow);
     const vendors = await client.vendor.findMany({
       where: {
         id: {
@@ -1092,7 +1115,7 @@ export class PurchasesService {
           qtyPacks: line.qtyPacks,
           costKobo: line.costKobo,
           receivedPacks: line.receivedPacks,
-          totalKobo: line.qtyPacks * line.costKobo,
+          totalKobo: lineTotalKobo(line.qtyPacks, line.costKobo),
         })),
         version: row.version,
       };

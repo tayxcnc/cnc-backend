@@ -30,6 +30,7 @@ import {
   type IsolatedDatabase,
 } from './isolated-database';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 /**
  * The demo's C4 cases (card C4-9) that no command suite had ported by
@@ -208,7 +209,7 @@ describe('C4 demo ports (e2e)', () => {
         where: { stockItemId_location: { stockItemId, location } },
         select: { qty: true },
       })
-    )?.qty ?? 0;
+    )?.qty.toNumber() ?? 0;
 
   const open = async (actor: Actor, department: Department) =>
     (
@@ -622,10 +623,12 @@ describe('C4 demo ports (e2e)', () => {
 
     expect(settled.status).toBe(OrderStatus.SETTLED);
     expect(
-      await prisma.stockMovement.findMany({
-        where: { ref: id.number },
-        select: { type: true, qty: true },
-      }),
+      plainQtys(
+        await prisma.stockMovement.findMany({
+          where: { ref: id.number },
+          select: { type: true, qty: true },
+        }),
+      ),
     ).toEqual([{ type: StockMovementType.BAR_SALE, qty: -2 }]);
 
     const newId = (

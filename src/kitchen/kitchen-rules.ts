@@ -5,6 +5,8 @@
  * entry the same way.
  */
 
+import { isStockQty, roundQty } from '../common/stock-qty';
+
 /** One portion line of a kitchen entry, as `KitchenEntry.lines` keeps it. */
 export interface KitchenLine {
   stockItemId: string;
@@ -18,9 +20,7 @@ function isKitchenLine(value: unknown): value is KitchenLine {
 
   return (
     typeof line.stockItemId === 'string' &&
-    typeof line.qty === 'number' &&
-    Number.isInteger(line.qty) &&
-    line.qty > 0
+    isStockQty(line.qty, { positive: true })
   );
 }
 
@@ -107,7 +107,7 @@ export function kitchenStockChanges(
   return ids
     .map((stockItemId) => ({
       stockItemId,
-      delta: qty(previous, stockItemId) - qty(next, stockItemId),
+      delta: roundQty(qty(previous, stockItemId) - qty(next, stockItemId)),
     }))
     .filter((change) => change.delta !== 0);
 }

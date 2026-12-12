@@ -12,7 +12,6 @@ import {
   AddressZone,
   CheckoutSource,
   CheckoutStatus,
-  Department,
   Fulfilment,
   type Prisma,
   StockLocation,
@@ -40,6 +39,8 @@ import {
 import { SETTLEABLE_CHECKOUT_STATUSES } from '../payments/checkout-payment-rules';
 import { CheckoutPaymentsService } from '../payments/checkout-payments.service';
 import { cardText } from '../payments/paystack-transaction';
+import { toQty } from '../common/stock-qty';
+import { madeDrinkIds, movesBarStock } from '../menu/made-drinks';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { OpeningHoursService } from '../settings/opening-hours.service';
 import {
@@ -597,16 +598,21 @@ export class CheckoutsService {
   /**
    * The warning for each drink whose paired Bar stock is below the cart's
    * quantity of it (plan §7.4: warn, never refuse). A missing balance row
-   * is a zero balance.
+   * is a zero balance. A made drink takes nothing from the Bar (the
+   * founder's correction #2), so it is never short.
    */
   private async shortDrinks(
     reader: Reader,
     lines: PricedLine[],
   ): Promise<string[]> {
     const wanted = new Map<string, { name: string; qty: number }>();
+    const made = await madeDrinkIds(
+      reader,
+      lines.map((line) => line.menuItemId),
+    );
 
     for (const line of lines) {
-      if (line.department !== Department.BAR) continue;
+      if (!movesBarStock(line, made)) continue;
 
       const entry = wanted.get(line.menuItemId);
 
@@ -635,7 +641,7 @@ export class CheckoutsService {
       const balance = balances.find((row) => row.stockItemId === item.id);
 
       if (item.menuItemId !== null)
-        held.set(item.menuItemId, balance?.qty ?? 0);
+        held.set(item.menuItemId, toQty(balance?.qty));
     }
 
     return [...wanted.entries()]

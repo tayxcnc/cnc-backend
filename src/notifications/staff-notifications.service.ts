@@ -20,6 +20,8 @@ import {
   newWebDocketItem,
 } from '../online-orders/online-bell-items';
 import { ACTIVE_ONLINE_STATUSES } from '../online-orders/online-order-rules';
+import { toQty } from '../common/stock-qty';
+import { NOT_MADE_DRINK_STOCK_SQL } from '../menu/made-drinks';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { AWAITING_APPROVAL } from '../purchasing/purchases.service';
 import type { StaffBellItem } from '../reception/free-table-reminder';
@@ -57,7 +59,8 @@ const OLDEST_FIRST = [{ createdAt: 'asc' }, { id: 'asc' }] as const;
  * Store and at its own location (the Kitchen, or the Bar for a Bar item),
  * a missing balance being zero; low is under one pack at the Store and
  * under the item's reorder level elsewhere. Every item, active or not, as
- * the demo and the balances read count them.
+ * the demo and the balances read count them, except a made drink's paired
+ * Bar stock, which never moves (the founder's correction #2).
  */
 const LOW_STOCK_FROM = Prisma.sql`
   FROM "StockItem" s
@@ -68,7 +71,8 @@ const LOW_STOCK_FROM = Prisma.sql`
   LEFT JOIN "StockBalance" b
          ON b."stockItemId" = s."id" AND b."location"::text = l."location"
   WHERE COALESCE(b."qty", 0)
-        < (CASE WHEN l."location" = 'STORE' THEN 1 ELSE s."minimum" END)`;
+        < (CASE WHEN l."location" = 'STORE' THEN 1 ELSE s."minimum" END)
+    AND ${NOT_MADE_DRINK_STOCK_SQL}`;
 
 /**
  * Web dockets the kitchen has food to enter for (New Web Docket): the
@@ -247,7 +251,11 @@ export class StaffNotificationsService {
             },
           })
         ).map((row) =>
-          wasteApprovalItem({ ...row, itemName: row.stockItem.name }),
+          wasteApprovalItem({
+            ...row,
+            qty: toQty(row.qty),
+            itemName: row.stockItem.name,
+          }),
         ),
     };
   }
@@ -279,12 +287,18 @@ export class StaffNotificationsService {
             }[]
           >`
             SELECT s."id" AS "stockItemId", s."name", l."location",
-                   COALESCE(b."qty", 0)::int AS "qty",
-                   s."unit", s."pack", s."minimum"
+                   COALESCE(b."qty", 0)::float8 AS "qty",
+                   s."unit", s."pack", s."minimum"::float8 AS "minimum"
             ${LOW_STOCK_FROM}
             ORDER BY s."createdAt", s."id", l."position"
             OFFSET ${skip} LIMIT ${take}`
-        ).map(lowStockItem),
+        ).map((row) =>
+          lowStockItem({
+            ...row,
+            qty: toQty(row.qty),
+            minimum: toQty(row.minimum),
+          }),
+        ),
     };
   }
 

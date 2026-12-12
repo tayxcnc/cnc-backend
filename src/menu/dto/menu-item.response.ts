@@ -53,6 +53,14 @@ export class MenuItemResponse {
   @ApiProperty()
   signature!: boolean;
 
+  @ApiProperty({
+    description:
+      'A drink the kitchen makes: on a kitchen docket, never from Bar ' +
+      'stock (the founder’s correction #2 of 2026-12-10). Always false ' +
+      'for a Restaurant item.',
+  })
+  made!: boolean;
+
   @ApiProperty({ description: 'Available for Sale.' })
   active!: boolean;
 

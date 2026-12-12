@@ -11,8 +11,10 @@ import {
 import type { StaffPrincipal } from '../auth/staff-principal';
 import { isManager, seesOverviewMoney } from '../auth/staff-roles';
 import { reportPeriod, type ReportPeriod } from '../common/report-period';
+import { toQty } from '../common/stock-qty';
 import { watToday } from '../common/wat';
 import { KitchenCrosscheckService } from '../kitchen/kitchen-crosscheck.service';
+import { NOT_MADE_DRINK_STOCK_SQL } from '../menu/made-drinks';
 import { departmentShares } from '../orders/order-totals';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { PurchasesService } from '../purchasing/purchases.service';
@@ -502,15 +504,24 @@ export class OverviewService {
     >`
       SELECT s."id" AS "stockItemId", s."name",
              (CASE WHEN s."kind" = 'BAR' THEN 'BAR' ELSE 'KITCHEN' END) AS "location",
-             COALESCE(b."qty", 0) AS "qty", s."unit", s."minimum"
+             COALESCE(b."qty", 0)::float8 AS "qty", s."unit",
+             s."minimum"::float8 AS "minimum"
         FROM "StockItem" s
         LEFT JOIN "StockBalance" b
                ON b."stockItemId" = s."id"
               AND b."location"::text = (CASE WHEN s."kind" = 'BAR' THEN 'BAR' ELSE 'KITCHEN' END)
        WHERE COALESCE(b."qty", 0) < s."minimum"
+         AND ${NOT_MADE_DRINK_STOCK_SQL}
        ORDER BY COALESCE(b."qty", 0), s."createdAt", s."id"`;
 
-    return { data: rows.slice(0, LOW_STOCK_SHOWN), total: rows.length };
+    return {
+      data: rows.slice(0, LOW_STOCK_SHOWN).map((row) => ({
+        ...row,
+        qty: toQty(row.qty),
+        minimum: toQty(row.minimum),
+      })),
+      total: rows.length,
+    };
   }
 
   /**

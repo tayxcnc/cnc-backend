@@ -493,8 +493,8 @@ describe('The C7 gate walk: online ordering and Paystack (e2e)', () => {
             },
           },
         })
-      ).qty,
-    ).toBe((barBefore?.qty ?? 0) + 1);
+      ).qty.toNumber(),
+    ).toBe((barBefore?.qty.toNumber() ?? 0) + 1);
     // The tracker shows the order as it now stands.
     expect((await tracker(online.order.number)).sums.totalKobo).toBe(smaller);
   });

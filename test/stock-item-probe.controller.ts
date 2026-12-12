@@ -153,7 +153,7 @@ export class StockItemProbeController {
         data: { minimum: body.minimum },
       });
 
-      return { id, minimum: item.minimum, version };
+      return { id, minimum: item.minimum.toNumber(), version };
     });
   }
 }

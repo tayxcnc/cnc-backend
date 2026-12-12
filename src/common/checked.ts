@@ -1,6 +1,7 @@
 import { registerDecorator } from 'class-validator';
 import { INT4_MAX } from '../prisma/int4';
 import { parseIsoDate } from './calendar-date';
+import { isStockQty } from './stock-qty';
 
 /**
  * Validate a field with one function that names its one problem.
@@ -72,6 +73,17 @@ export function calendarDate(
 ): (value: unknown) => string | null {
   return (value) =>
     typeof value === 'string' && parseIsoDate(value) !== null ? null : message;
+}
+
+/**
+ * A stock quantity (`isStockQty`): above zero when `positive`, else zero or
+ * more, with up to three decimal places (the founder's correction #3).
+ */
+export function stockQuantity(
+  positive: boolean,
+  message: string,
+): (value: unknown) => string | null {
+  return (value) => (isStockQty(value, { positive }) ? null : message);
 }
 
 /**

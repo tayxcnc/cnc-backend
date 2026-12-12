@@ -4,6 +4,7 @@ import {
   type ValidationOptions,
 } from 'class-validator';
 import { INT4_MAX } from '../prisma/int4';
+import { isStockQty } from './stock-qty';
 
 /**
  * The demo's `positiveLines` sentences (`staff/lib/domain.ts`), byte for
@@ -15,6 +16,14 @@ export const LINES_EMPTY_MESSAGE = 'Add at least one item.';
 export const LINES_DUPLICATE_MESSAGE =
   'Combine duplicate items into one quantity.';
 export const LINES_QTY_MESSAGE = 'Quantities must be whole numbers above zero.';
+
+/**
+ * The stock lists' quantity sentence (a kitchen entry's or comparison
+ * rule's portions, a purchase's packs): stock quantities take decimals,
+ * the founder's correction #3 of 2026-12-10, so "whole" no longer holds.
+ */
+export const STOCK_LINES_QTY_MESSAGE =
+  'Quantities must be above zero, with up to 3 decimal places.';
 
 /** How one kind of item list is checked, and what each refusal says. */
 export interface LineRules {
@@ -35,6 +44,11 @@ export interface LineRules {
   minQty: 0 | 1;
   /** The refusal for a number that is not whole or is below `minQty`. */
   qtyMessage: string;
+  /**
+   * True for a stock quantity, which takes up to three decimal places
+   * (`isStockQty`); a menu line's servings stay whole.
+   */
+  decimals?: boolean;
   /** The refusal for a list that is missing or empty. */
   emptyMessage: string;
   /**
@@ -55,8 +69,9 @@ export const POSITIVE_STOCK_LINES: Omit<LineRules, 'idMessage'> = {
   idKey: 'stockItemId',
   qtyKey: 'qty',
   minQty: 1,
-  qtyMessage: LINES_QTY_MESSAGE,
+  qtyMessage: STOCK_LINES_QTY_MESSAGE,
   emptyMessage: LINES_EMPTY_MESSAGE,
+  decimals: true,
 };
 
 /**
@@ -84,6 +99,13 @@ export function lineProblem(value: unknown, rules: LineRules): string | null {
 
   for (const line of lines) {
     const qty = isObject(line) ? line[rules.qtyKey] : undefined;
+
+    if (rules.decimals === true) {
+      if (!isStockQty(qty, { positive: rules.minQty === 1 })) {
+        return rules.qtyMessage;
+      }
+      continue;
+    }
 
     if (
       typeof qty !== 'number' ||
