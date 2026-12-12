@@ -15,10 +15,11 @@ import {
   PAST_DATE_MESSAGE,
   VENUE_NOT_FOUND_MESSAGE,
 } from './reception-messages';
+import { tableStatuses } from './floor-now';
 import {
-  HOLDING_STATUSES,
   arrivalTimes,
-  floorStatus,
+  bookingWindow,
+  clockMinutes,
   publicTableStatus,
 } from './reservation-rules';
 
@@ -35,9 +36,11 @@ const PUBLIC_TABLE = {
  * The booking page's public reads (plan §5.1, C6-4): the rooms with their
  * tables, and a room's floor plan for a date.
  *
- * A table's state is Reception's floor rule (`floorStatus`, plan §7.5) on
- * the same rows the floor reads (`HOLDING_STATUSES`, the open sessions),
- * so the website and Reception never disagree about a table, and the
+ * A table's state is Reception's floor rule (`tableStatuses`, plan §7.5)
+ * on the same rows the floor reads, for the guest's arrival time when the
+ * website sends one (the founder's correction #6: a booking holds 3 hours,
+ * not the date), so the website and Reception never disagree about a
+ * table, and the
  * arrival times are those the booking command accepts (`arrivalTimes`).
  * Nothing else leaves: no guest, booking, lock reason, bill or row id.
  * Tables staff have taken out of use are not listed.
@@ -83,6 +86,7 @@ export class PublicVenuesService {
   async availability(
     slug: string,
     date: string | undefined,
+    time?: string,
   ): Promise<VenueAvailabilityResponse> {
     const now = new Date();
     const today = watToday(now);
@@ -104,19 +108,18 @@ export class PublicVenuesService {
       orderBy: [{ code: 'asc' }, { id: 'asc' }],
       select: { id: true, code: true },
     });
-    const tableIds = tables.map((table) => table.id);
-    const sessions = await this.prisma.tableSession.findMany({
-      where: { tableId: { in: tableIds }, endedAt: null },
-      select: { tableId: true, status: true },
-    });
-    const booked = await this.prisma.reservation.findMany({
-      where: {
-        tableId: { in: tableIds },
+    const statuses = await tableStatuses(
+      this.prisma,
+      tables.map((table) => table.id),
+      {
+        now,
         businessDate,
-        status: { in: HOLDING_STATUSES },
+        window:
+          time === undefined
+            ? null
+            : bookingWindow(businessDate, clockMinutes(time)!),
       },
-      select: { tableId: true },
-    });
+    );
     const week = await this.prisma.openingHoursDay.findMany({
       select: {
         dayOfWeek: true,
@@ -130,9 +133,6 @@ export class PublicVenuesService {
       select: { lastArrivalMinutes: true, slotStepMinutes: true },
     });
 
-    const isToday = businessDate.getTime() === today.getTime();
-    const bookedIds = new Set(booked.map((row) => row.tableId));
-
     return {
       venue: venue.slug,
       date: formatIsoDate(businessDate),
@@ -144,14 +144,7 @@ export class PublicVenuesService {
       }),
       tables: tables.map((table) => ({
         code: table.code,
-        status: publicTableStatus(
-          floorStatus({
-            session:
-              sessions.find((row) => row.tableId === table.id)?.status ?? null,
-            isToday,
-            booked: bookedIds.has(table.id),
-          }),
-        ),
+        status: publicTableStatus(statuses.get(table.id)!),
       })),
     };
   }

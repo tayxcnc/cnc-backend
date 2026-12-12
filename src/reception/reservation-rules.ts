@@ -24,8 +24,8 @@ import {
  */
 
 /**
- * The statuses that hold a table for the booking's date (plan §4.5), the
- * statuses of the partial unique index `Reservation_tableId_businessDate_key`.
+ * The statuses that hold a table for the booking's window (plan §4.5), the
+ * statuses of the exclusion constraint `Reservation_tableId_window_excl`.
  * One list for the booking command, the floor, the public availability and
  * account deletion, so none of them can disagree on what "booked" means.
  */
@@ -81,6 +81,90 @@ export function bookingStart(businessDate: Date, startMinutes: number): Date {
     Math.floor(startMinutes / 60),
     startMinutes % 60,
   );
+}
+
+/**
+ * How long a booking holds its table from its time: 3 hours (the founder's
+ * correction #6 of 2026-12-10: "locked for the booked time plus 3 hours",
+ * so a 7pm booking no longer blocks lunch). The migration's exclusion
+ * constraint `Reservation_tableId_window_excl` writes the same 180; a change
+ * to one is a change to both.
+ */
+export const BOOKING_HOLD_MINUTES = 180;
+
+/**
+ * How long after its time a booking neither checked in nor cancelled is
+ * put on Reception's bell to be marked a no-show (#6): one hour.
+ */
+export const NO_SHOW_REMINDER_MINUTES = 60;
+
+const MINUTE_MS = 60 * 1000;
+
+/** A stretch of time a table is held, from `start` up to but not including `end`. */
+export interface HoldWindow {
+  start: Date;
+  end: Date;
+}
+
+/** A booking's hold: its start and `BOOKING_HOLD_MINUTES` after. */
+export function bookingWindow(
+  businessDate: Date,
+  startMinutes: number,
+): HoldWindow {
+  const start = bookingStart(businessDate, startMinutes);
+
+  return {
+    start,
+    end: new Date(start.getTime() + BOOKING_HOLD_MINUTES * MINUTE_MS),
+  };
+}
+
+/**
+ * The hold guests seated at `since` are taken to have, as a booking at
+ * that time would: `BOOKING_HOLD_MINUTES`, or until `now` when they have
+ * stayed longer. A walk-in checked against the bookings, and a booking
+ * checked against the guests seated now, both use it.
+ */
+export function seatedWindow(since: Date, now: Date): HoldWindow {
+  return {
+    start: since,
+    end: new Date(
+      Math.max(
+        now.getTime(),
+        since.getTime() + BOOKING_HOLD_MINUTES * MINUTE_MS,
+      ),
+    ),
+  };
+}
+
+/** Whether two holds share any instant (touching ends do not). */
+export function windowsOverlap(a: HoldWindow, b: HoldWindow): boolean {
+  return (
+    a.start.getTime() < b.end.getTime() && b.start.getTime() < a.end.getTime()
+  );
+}
+
+/**
+ * Whether a Confirmed booking is due Reception's no-show reminder at
+ * `now`: `NO_SHOW_REMINDER_MINUTES` after its time.
+ */
+export function noShowReminderDue(
+  businessDate: Date,
+  startMinutes: number,
+  now: Date,
+): boolean {
+  return (
+    now.getTime() >=
+    bookingStart(businessDate, startMinutes).getTime() +
+      NO_SHOW_REMINDER_MINUTES * MINUTE_MS
+  );
+}
+
+/** The dates whose bookings can reach into `date`'s: the day before, it, and the day after. */
+export function neighbourDates(date: Date): Date[] {
+  const day = 24 * 60 * MINUTE_MS;
+
+  return [new Date(date.getTime() - day), date, new Date(date.getTime() + day)];
 }
 
 /**
@@ -352,17 +436,24 @@ export type FloorStatus = (typeof FLOOR_STATUSES)[number];
 /**
  * A table's status on a date (plan §7.5, the demo's `tableStatus`):
  * Locked whenever a Locked session holds it; Occupied when guests are
- * seated and the date is today (a session is now, so it does not occupy a
- * future evening); Reserved when a Confirmed or Checked In booking holds
- * the date; otherwise Available.
+ * seated, or a bill is open on it (the founder's correction #9), and the
+ * date is today (a session is now, so it does not occupy a future
+ * evening); Reserved when a Confirmed or Checked In booking holds it
+ * (`booked`: for today, a booking whose hold meets a walk-in's from now,
+ * the same test `table.allocate` refuses on; for another date, any
+ * booking that date); otherwise Available.
  */
 export function floorStatus(input: {
   session: TableSessionStatus | null;
   isToday: boolean;
   booked: boolean;
+  billOpen?: boolean;
 }): FloorStatus {
   if (input.session === TableSessionStatus.LOCKED) return 'LOCKED';
-  if (input.session === TableSessionStatus.OCCUPIED && input.isToday) {
+  if (
+    (input.session === TableSessionStatus.OCCUPIED || input.billOpen) &&
+    input.isToday
+  ) {
     return 'OCCUPIED';
   }
 

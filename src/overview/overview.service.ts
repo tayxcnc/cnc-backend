@@ -7,7 +7,6 @@ import {
   StaffRole,
   StockLocation,
   TaskStatus,
-  TableSessionStatus,
 } from '../../generated/cnc-client';
 import type { StaffPrincipal } from '../auth/staff-principal';
 import { isManager, seesOverviewMoney } from '../auth/staff-roles';
@@ -17,11 +16,8 @@ import { KitchenCrosscheckService } from '../kitchen/kitchen-crosscheck.service'
 import { departmentShares } from '../orders/order-totals';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { PurchasesService } from '../purchasing/purchases.service';
-import {
-  clockText,
-  floorStatus,
-  HOLDING_STATUSES,
-} from '../reception/reservation-rules';
+import { tableStatuses } from '../reception/floor-now';
+import { clockText } from '../reception/reservation-rules';
 import {
   kobo,
   openBills,
@@ -170,7 +166,7 @@ export class OverviewService {
 
     const floor =
       shows('occupancy') || shows('service')
-        ? await this.floor(today, shows('service'))
+        ? await this.floor(now, shows('service'))
         : null;
 
     const bookings =
@@ -346,12 +342,13 @@ export class OverviewService {
 
   /**
    * Occupied Positions and Service at a Glance: every active table now,
-   * as Reception's floor shows it today (`floorStatus`: Locked, Occupied,
-   * Reserved by a Confirmed or Checked In booking today, else Available),
-   * counted by room in the floor's room order.
+   * as Reception's floor shows it today (`tableStatuses`: Locked; Occupied
+   * by guests or an open bill; Reserved while a Confirmed booking's hold
+   * meets a walk-in's from now; else Available), counted by room in the
+   * floor's room order.
    */
   private async floor(
-    today: Date,
+    now: Date,
     withVenues: boolean,
   ): Promise<{
     occupancy: OverviewOccupancyResponse;
@@ -361,14 +358,14 @@ export class OverviewService {
       where: { active: true },
       select: { id: true, venueId: true },
     });
-    const sessions = await this.prisma.tableSession.findMany({
-      where: { endedAt: null, table: { active: true } },
-      select: { tableId: true, status: true },
-    });
+    const statuses = await tableStatuses(
+      this.prisma,
+      tables.map((table) => table.id),
+      { now, businessDate: watToday(now), window: null },
+    );
     const occupancy = {
-      occupied: sessions.filter(
-        (session) => session.status === TableSessionStatus.OCCUPIED,
-      ).length,
+      occupied: [...statuses.values()].filter((status) => status === 'OCCUPIED')
+        .length,
       tables: tables.length,
     };
 
@@ -378,13 +375,6 @@ export class OverviewService {
       orderBy: [{ sort: 'asc' }, { slug: 'asc' }],
       select: { id: true, slug: true, staffName: true },
     });
-    const booked = await this.prisma.reservation.findMany({
-      where: { businessDate: today, status: { in: HOLDING_STATUSES } },
-      distinct: ['tableId'],
-      select: { tableId: true },
-    });
-    const bookedTables = new Set(booked.map((row) => row.tableId));
-    const sessionOf = new Map(sessions.map((row) => [row.tableId, row.status]));
 
     return {
       occupancy,
@@ -394,11 +384,7 @@ export class OverviewService {
         for (const table of tables) {
           if (table.venueId !== venue.id) continue;
 
-          const status = floorStatus({
-            session: sessionOf.get(table.id) ?? null,
-            isToday: true,
-            booked: bookedTables.has(table.id),
-          });
+          const status = statuses.get(table.id)!;
 
           counts[status.toLowerCase() as keyof typeof counts] += 1;
         }

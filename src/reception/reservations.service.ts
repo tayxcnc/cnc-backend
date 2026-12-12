@@ -29,9 +29,9 @@ import { asId, asRoomName, watTimeLabel } from '../push/push-input-types';
 import { PushQueueService, type PushTopics } from '../push/push-queue.service';
 import { verifiedCustomerId } from './customer-link';
 import { ReservationMail } from './reservation-mail';
+import { isExclusionViolation } from '../prisma/exclusion-violation';
 import { claimVersion } from '../prisma/optimistic-version';
 import { drawNumber } from '../prisma/sequences';
-import { uniqueViolationTargets } from '../prisma/unique-violation';
 import type {
   ChangeReservationRequest,
   CreateReservationRequest,
@@ -73,12 +73,17 @@ import {
   arrivalProblem,
   bigPartyProblem,
   bookingStart,
+  bookingWindow,
   clockMinutes,
   clockText,
   guestPhone,
   initialReminderStamp,
+  neighbourDates,
+  seatedWindow,
   tableRef,
+  windowsOverlap,
 } from './reservation-rules';
+import { dueReleases, endDueSeating } from './table-release';
 
 type Tx = Prisma.TransactionClient;
 
@@ -117,12 +122,14 @@ export interface BookingInput {
  * `checkin`, `cancel`, `noshow` and the new `change`, and Reception's
  * reads.
  *
- * A booking holds its table for the whole date until staff free it (D20,
- * D21): there is no end time and no expiry job. One active booking per
- * table and date is the partial unique index
- * `Reservation_tableId_businessDate_key`; the service checks first so the
- * demo's sentence comes in the demo's order, and maps the index's clash
- * to the same sentence when two bookings race past the check.
+ * A booking holds its table from its time for 3 hours (the founder's
+ * correction #6 of 2026-12-10, replacing D20's whole date): two
+ * overlapping holds on one table are refused by the exclusion constraint
+ * `Reservation_tableId_window_excl`; the service checks first so the
+ * demo's sentence comes in the demo's order, and maps the constraint's
+ * refusal to the same sentence when two bookings race past the check.
+ * Nothing ends a hold early but staff; an hour after its time an
+ * unresolved booking is put on Reception's bell (`noShowReminders`).
  *
  * **Web push (C10).** A booking made for today, from any channel, or a
  * change that moves one onto today, tells Reception's devices (PS10,
@@ -182,9 +189,11 @@ export class ReservationsService {
    *    table's places (400);
    * 2. the arrival is in the future, on an open day, within the hours,
    *    and online on the arrival grid (400; `arrivalProblem`);
-   * 3. no Confirmed or Checked In booking holds the table that date (409);
+   * 3. no Confirmed or Checked In booking's 3-hour hold meets this one's
+   *    (409);
    * 4. the table is not Locked (409);
-   * 5. for today, no guests are seated at it (409).
+   * 5. no guests seated at it now are taken to stay into this booking's
+   *    hold (409; `seatedWindow`).
    *
    * The table's lock is taken first, so 3 to 5 hold until the commit.
    * A booking for today adds Reception's push (PS10) to `pushes`.
@@ -212,7 +221,16 @@ export class ReservationsService {
 
     const holds = holdMessages(input.source);
 
-    await this.assertTableFree(tx, table.id, businessDate, null, holds, now);
+    await endDueSeating(tx, this.audit, table.id, now);
+    await this.assertTableFree(
+      tx,
+      table.id,
+      businessDate,
+      startMinutes,
+      null,
+      holds,
+      now,
+    );
 
     const phone = guestPhone(input.phone);
     // A signed-in customer's booking is theirs; any other (Reception's, a
@@ -359,7 +377,8 @@ export class ReservationsService {
   /**
    * `reservation.checkin`: a Confirmed booking, on its own date, at a
    * table with no seating or lock, becomes Checked In and opens an
-   * Occupied seating for the booked guests (plan §7.5). The table's lock
+   * Occupied seating for the booked guests (plan §7.5). A seating a bill
+   * opened (#9) is taken over instead. The table's lock
    * is taken before the booking's version is claimed, as every table
    * command takes them.
    */
@@ -382,12 +401,27 @@ export class ReservationsService {
           throw new ConflictException(CHECKIN_DATE_MESSAGE);
         }
 
+        await endDueSeating(tx, this.audit, row.tableId, now);
+
         const seated = await tx.tableSession.findFirst({
           where: { tableId: row.tableId, endedAt: null },
-          select: { id: true },
+          select: {
+            id: true,
+            status: true,
+            fromBill: true,
+            reservationId: true,
+          },
         });
+        // A bill opened before the guests were checked in has seated the
+        // table (#9): they are the booked guests, so the seating becomes
+        // theirs rather than refusing them.
+        const takeOver =
+          seated !== null &&
+          seated.fromBill &&
+          seated.status === TableSessionStatus.OCCUPIED &&
+          seated.reservationId === null;
 
-        if (seated !== null) {
+        if (seated !== null && !takeOver) {
           throw new ConflictException(CHECKIN_ALLOCATED_MESSAGE);
         }
 
@@ -396,18 +430,29 @@ export class ReservationsService {
           data: { status: ReservationStatus.CHECKED_IN },
         });
 
-        const session = await tx.tableSession.create({
-          data: {
-            tableId: row.tableId,
-            status: TableSessionStatus.OCCUPIED,
-            guest: row.name,
-            party: row.party,
-            since: now,
-            reservationId: id,
-            openedById: actor.id,
-          },
-          select: { id: true },
-        });
+        const session = takeOver
+          ? await tx.tableSession.update({
+              where: { id: seated.id },
+              data: {
+                guest: row.name,
+                party: row.party,
+                reservationId: id,
+                version: { increment: 1 },
+              },
+              select: { id: true },
+            })
+          : await tx.tableSession.create({
+              data: {
+                tableId: row.tableId,
+                status: TableSessionStatus.OCCUPIED,
+                guest: row.name,
+                party: row.party,
+                since: now,
+                reservationId: id,
+                openedById: actor.id,
+              },
+              select: { id: true },
+            });
 
         await this.audit.record(
           {
@@ -540,7 +585,8 @@ export class ReservationsService {
    * only the fields sent change. What the change touches is checked again
    * as a new booking would be: the places when the table or party
    * changes, the arrival (Reception's rules, Q30) when the date or time
-   * changes, and the table's holds when the table or date changes. Both
+   * changes, and the table's holds when the table, date or time changes
+   * (a booking holds a window since #6, so a new time can meet one). Both
    * tables' locks are taken, in id order.
    */
   async change(
@@ -637,11 +683,17 @@ export class ReservationsService {
             );
           }
 
-          if (tableMoved || dateMoved) {
+          if (
+            tableMoved ||
+            dateMoved ||
+            next.startMinutes !== before.startMinutes
+          ) {
+            await endDueSeating(tx, this.audit, next.tableId, now);
             await this.assertTableFree(
               tx,
               next.tableId,
               nextDate,
+              next.startMinutes,
               id,
               holdMessages(ReservationSource.RECEPTION),
               now,
@@ -911,34 +963,55 @@ export class ReservationsService {
   }
 
   /**
-   * The demo's three holds on a table for a date, in its order: another
-   * Confirmed or Checked In booking that date, a Locked seating, and for
-   * today, guests seated now (409 each, in `holds`' words). `except` is the
-   * booking being changed.
+   * The demo's three holds on a table, in its order, for a booking at
+   * `startMinutes` on `businessDate` (the founder's correction #6: a
+   * booking holds its time plus 3 hours, not the date):
+   *
+   * 1. another Confirmed or Checked In booking whose hold meets this one's
+   *    (read from the day before to the day after, since a late hold runs
+   *    past midnight);
+   * 2. a Locked seating, whatever the date;
+   * 3. guests seated now (or a bill's seating, #9) taken to stay into this
+   *    booking's hold (`seatedWindow`: 3 hours from when they sat down, or
+   *    until now if longer). A seating that has ended by itself is not
+   *    counted.
+   *
+   * 409 each, in `holds`' words. `except` is the booking being changed.
    */
   async assertTableFree(
     tx: Tx,
     tableId: string,
     businessDate: Date,
+    startMinutes: number,
     except: string | null,
     holds: TableHoldMessages,
     now: Date,
   ): Promise<void> {
-    const booked = await tx.reservation.findFirst({
+    const wanted = bookingWindow(businessDate, startMinutes);
+    const nearby = await tx.reservation.findMany({
       where: {
         tableId,
-        businessDate,
+        businessDate: { in: neighbourDates(businessDate) },
         status: { in: HOLDING_STATUSES },
         ...(except === null ? {} : { id: { not: except } }),
       },
-      select: { id: true },
+      select: { businessDate: true, startMinutes: true },
     });
 
-    if (booked !== null) throw new ConflictException(holds.booked);
+    if (
+      nearby.some((row) =>
+        windowsOverlap(
+          bookingWindow(row.businessDate, row.startMinutes),
+          wanted,
+        ),
+      )
+    ) {
+      throw new ConflictException(holds.booked);
+    }
 
     const session = await tx.tableSession.findFirst({
       where: { tableId, endedAt: null },
-      select: { status: true },
+      select: { id: true, tableId: true, status: true, since: true },
     });
 
     if (session?.status === TableSessionStatus.LOCKED) {
@@ -947,7 +1020,8 @@ export class ReservationsService {
 
     if (
       session?.status === TableSessionStatus.OCCUPIED &&
-      formatIsoDate(businessDate) === today(now)
+      !(await dueReleases(tx, [session], now)).has(session.id) &&
+      windowsOverlap(seatedWindow(session.since, now), wanted)
     ) {
       throw new ConflictException(holds.seated);
     }
@@ -987,12 +1061,15 @@ export function holdMessages(source: ReservationSource): TableHoldMessages {
       };
 }
 
+/** The exclusion constraint that refuses two overlapping holds on one table (#6). */
+export const BOOKING_WINDOW_CONSTRAINT = 'Reservation_tableId_window_excl';
+
 /**
- * Run a write that may meet the one-active-booking index, and answer its
- * clash with the domain's sentence (409) rather than a 500. The index is
- * what decides a race between two bookings (*Data and migrations*); it is
- * read by its fields through `uniqueViolationTargets`. Shared with the
- * customer's change (`CustomerReservationsService`).
+ * Run a write that may meet the booking-window constraint, and answer its
+ * refusal with the domain's sentence (409) rather than a 500. The
+ * constraint is what decides a race between two bookings (*Data and
+ * migrations*); it is recognised by its name (`isExclusionViolation`).
+ * Shared with the customer's change (`CustomerReservationsService`).
  */
 export async function insertOrClash<T>(
   write: () => Promise<T>,
@@ -1001,9 +1078,7 @@ export async function insertOrClash<T>(
   try {
     return await write();
   } catch (error) {
-    const targets = uniqueViolationTargets(error);
-
-    if (targets.includes('tableId') && targets.includes('businessDate')) {
+    if (isExclusionViolation(error, BOOKING_WINDOW_CONSTRAINT)) {
       throw new ConflictException(typeof clash === 'string' ? clash : clash());
     }
 

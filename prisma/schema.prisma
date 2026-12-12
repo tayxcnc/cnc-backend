@@ -1435,12 +1435,12 @@ model KitchenDayClosed {
 /// A table booking from the website, the app or Reception: one command for
 /// all three (plan §4.5, §7.5).
 ///
-/// **One active booking per table per date, for every channel**: a partial
-/// unique index on (`tableId`, `businessDate`) where the status is
-/// `CONFIRMED` or `CHECKED_IN`, written by hand in the migration as
-/// `Reservation_tableId_businessDate_key`, so two bookings racing for one
-/// table cannot both commit and the clash reads as a P2002 on those fields
-/// (D21). A booking holds its table for the whole date (D20).
+/// **A booking holds its table from its time for 3 hours, for every
+/// channel** (the founder's correction #6 of 2026-12-10; it replaced D20's
+/// whole date): an exclusion constraint, written by hand in the migration
+/// as `Reservation_tableId_window_excl`, refuses two `CONFIRMED` or
+/// `CHECKED_IN` bookings of one table whose windows overlap, so two
+/// bookings racing for one table cannot both commit (D21).
 ///
 /// `number` is `RSV-000001`. `startMinutes` is the arrival time in minutes
 /// after midnight, WAT. `phone` is stored normalised. `depositKobo` and
@@ -1510,6 +1510,12 @@ model Reservation {
 /// ends the session (`endedAt`, `closedById`) and keeps it as history.
 /// `note` is the lock reason. Restrict the table and the staff who opened
 /// it; the closer nulls (optional attribution).
+///
+/// From the founder's correction #9 of 2026-12-10: a bill opened on a free
+/// table seats it (`fromBill`, opened by whoever opened the bill, party 0),
+/// and an Occupied seating ends by itself one hour after the last of the
+/// table's bills since `since` was settled, with none still open; it is
+/// then ended at that instant with no `closedById`.
 model TableSession {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -1525,6 +1531,7 @@ model TableSession {
   reservationId String?
   openedById    String
   closedById    String?
+  fromBill      Boolean            @default(false)
 
   version Int @default(0)
 

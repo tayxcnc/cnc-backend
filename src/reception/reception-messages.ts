@@ -27,13 +27,14 @@ export const CAPACITY_MESSAGE = 'Choose a position with enough capacity.';
 export const FUTURE_TIME_MESSAGE = 'Select a future reservation time.';
 
 /**
- * `reservation.create`: the table already has a Confirmed or Checked In
- * booking that date (409). Answered from the check, and from the partial
- * unique index `Reservation_tableId_businessDate_key` when two bookings
- * race.
+ * `reservation.create`: a Confirmed or Checked In booking's hold meets
+ * this one's (409). Answered from the check, and from the exclusion
+ * constraint `Reservation_tableId_window_excl` when two bookings race.
+ * Since the founder's correction #6 of 2026-12-10 a booking holds its
+ * table from its time for 3 hours, not the whole date.
  */
 export const ALREADY_RESERVED_MESSAGE =
-  'This position is already reserved for that date. A booking keeps its table until staff free it.';
+  'This position is already reserved within 3 hours of that time. A booking holds its table from its time for 3 hours.';
 
 /**
  * The same clash for a booking made from the website or the app (409,
@@ -45,9 +46,12 @@ export const TAKEN_ONLINE_MESSAGE =
 /** `reservation.create` on a Locked table (409). */
 export const TABLE_LOCKED_MESSAGE = 'This position is locked.';
 
-/** `reservation.create` for today on a table with guests seated (409). */
+/**
+ * `reservation.create` within 3 hours of when the guests seated now sat
+ * down (409; `seatedWindow`).
+ */
 export const GUESTS_SEATED_MESSAGE =
-  'Guests are at this position now. Free it before booking it for today.';
+  'Guests are at this position now. Free it, or book a later time.';
 
 /** `reservation.checkin` on a booking that is not Confirmed (409). */
 export const CHECKIN_CONFIRMED_MESSAGE = 'Select a confirmed reservation.';
