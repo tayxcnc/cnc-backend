@@ -1763,13 +1763,14 @@ describe('Order payments and corrections (e2e)', () => {
       const byAction = new Map(rows.map((row) => [row.action, row]));
 
       expect(byAction.get('order.payment')).toMatchObject({
-        actionLabel: 'Payment Received',
-        changes: ['Status changed from Open to Payment.'],
+        // The founder's corrections of 2026-12-10, CNC #5 and #8.
+        actionLabel: 'Awaiting Payment',
+        changes: ['Status changed from Open to Awaiting Payment.'],
       });
-      expect(byAction.get('order.partPay')?.actionLabel).toBe('Part Pay');
+      expect(byAction.get('order.partPay')?.actionLabel).toBe('Part Paid');
       expect(byAction.get('order.settle')?.actionLabel).toBe('Order Settled');
       expect(byAction.get('order.settle')?.changes).toContain(
-        'Status changed from Payment to Settled.',
+        'Status changed from Awaiting Payment to Settled.',
       );
     });
   });

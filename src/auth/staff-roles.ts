@@ -21,6 +21,15 @@ export function isManager(role: StaffRole): boolean {
   return MANAGER_ROLES.includes(role);
 }
 
+/**
+ * Who sees sales money on the overview: the Cashier, Managers and the Owner
+ * (the founder's corrections of 2026-12-10, CNC #4). Every other role's
+ * overview keeps its counts and loses the naira.
+ */
+export function seesOverviewMoney(role: StaffRole): boolean {
+  return isManager(role) || role === StaffRole.CASHIER;
+}
+
 /** The demo's `isOwner`. */
 export function isOwner(role: StaffRole): boolean {
   return role === StaffRole.OWNER;

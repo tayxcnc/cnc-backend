@@ -1035,6 +1035,8 @@ describe('Overview (e2e)', () => {
       department: Department.RESTAURANT,
       label: 'L-OV1',
       status: OrderStatus.OPEN,
+      // Its one payment was reversed: nothing taken (CNC #8).
+      partPaid: false,
       balanceKobo: 591_250,
     },
     {
@@ -1044,6 +1046,7 @@ describe('Overview (e2e)', () => {
       department: Department.BAR,
       label: 'Bar counter',
       status: OrderStatus.PAYMENT,
+      partPaid: false,
       balanceKobo: 430_000,
     },
     {
@@ -1053,6 +1056,8 @@ describe('Overview (e2e)', () => {
       department: Department.RESTAURANT,
       label: 'D-OV1',
       status: OrderStatus.OPEN,
+      // ₦1,000 taken as a part payment.
+      partPaid: true,
       balanceKobo: 437_500,
     },
     {
@@ -1062,6 +1067,7 @@ describe('Overview (e2e)', () => {
       department: Department.RESTAURANT,
       label: 'Overview test',
       status: OrderStatus.OPEN,
+      partPaid: false,
       balanceKobo: 0,
     },
     {
@@ -1071,9 +1077,26 @@ describe('Overview (e2e)', () => {
       department: Department.RESTAURANT,
       label: 'Overview test',
       status: OrderStatus.OPEN,
+      partPaid: false,
       balanceKobo: 0,
     },
   ];
+  /**
+   * What a role that sees no money gets in place of the figures (the
+   * founder's corrections of 2026-12-10, CNC #4): the counts, each kobo
+   * figure null.
+   */
+  const withoutMoney = (figures: {
+    sales: { totalKobo: number; orders: number } | null;
+    outstanding: { totalKobo: number; orders: number };
+    orders: { balanceKobo: number }[];
+  }) => ({
+    ...figures,
+    sales:
+      figures.sales === null ? null : { ...figures.sales, totalKobo: null },
+    outstanding: { ...figures.outstanding, totalKobo: null },
+    orders: figures.orders.map((order) => ({ ...order, balanceKobo: null })),
+  });
   const attention = (counts: Partial<Record<string, number>>) =>
     (
       [
@@ -1385,24 +1408,24 @@ describe('Overview (e2e)', () => {
         outstanding: { totalKobo: 1_458_750, orders: 6 },
         orders: OPEN_ORDERS(),
       };
+      // Only the Cashier (above), Managers and the Owner see money (CNC #4).
       const expected: [StaffRole, object][] = [
         [
           StaffRole.RECEPTION,
-          { ...everyBill, attention: attention({ TASKS: 2 }) },
+          { ...withoutMoney(everyBill), attention: attention({ TASKS: 2 }) },
         ],
-        [StaffRole.WAITER, { ...everyBill, attention: [] }],
+        [StaffRole.WAITER, { ...withoutMoney(everyBill), attention: [] }],
         [
           StaffRole.STOREKEEPER,
           {
-            ...everyBill,
+            ...withoutMoney(everyBill),
             attention: attention({ STOCK_REQUESTS: 2, TASKS: 4 }),
           },
         ],
         [
           StaffRole.KITCHEN,
           {
-            ...everyBill,
-            sales: null,
+            ...withoutMoney({ ...everyBill, sales: null }),
             kitchenEntries: 2,
             attention: attention({ STOCK_REQUESTS: 1, TASKS: 1 }),
           },
@@ -1411,10 +1434,12 @@ describe('Overview (e2e)', () => {
         [
           StaffRole.BARTENDER,
           {
-            sales: { totalKobo: 1_075_000, orders: 2 },
+            ...withoutMoney({
+              sales: { totalKobo: 1_075_000, orders: 2 },
+              outstanding: { totalKobo: 430_000, orders: 1 },
+              orders: [OPEN_ORDERS()[1]],
+            }),
             kitchenEntries: null,
-            outstanding: { totalKobo: 430_000, orders: 1 },
-            orders: [OPEN_ORDERS()[1]],
             attention: attention({ STOCK_REQUESTS: 1 }),
           },
         ],

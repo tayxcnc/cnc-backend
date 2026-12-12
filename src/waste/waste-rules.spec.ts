@@ -106,7 +106,20 @@ describe('waste rules', () => {
       );
     });
 
-    it('accepts a whole quantity above zero with any of the six reasons', () => {
+    it('accepts a whole quantity above zero with any of the nine reasons', () => {
+      // Three were added by the founder's corrections of 2026-12-10 (CNC #11).
+      expect(Object.values(WasteReason)).toEqual([
+        'SPOILED',
+        'BURNT',
+        'SPILLED',
+        'BROKEN',
+        'EXPIRED',
+        'RETURNED_BY_GUEST',
+        'STAFF_MEAL',
+        'COMPLIMENTARY',
+        'OTHER',
+      ]);
+
       for (const reason of Object.values(WasteReason)) {
         expect(isWasteReason(reason)).toBe(true);
         expect(

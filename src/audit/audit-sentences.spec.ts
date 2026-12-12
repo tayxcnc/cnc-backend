@@ -42,8 +42,16 @@ describe('actionLabel', () => {
     expect(actionLabel('staff.resetPassword')).toBe('Password Reset');
   });
 
+  it('names a bill sent to payment and a part payment in the POS cards’ words (CNC #5, #8)', () => {
+    expect(actionLabel('order.payment')).toBe('Awaiting Payment');
+    expect(actionLabel('order.partPay')).toBe('Part Paid');
+    expect(describeChange({ status: 'OPEN' }, { status: 'PAYMENT' })).toEqual([
+      'Status changed from Open to Awaiting Payment.',
+    ]);
+  });
+
   it('spells out an unlabelled command and keeps an action with no dot', () => {
-    expect(actionLabel('order.partPay')).toBe('Part Pay');
+    expect(actionLabel('order.splitBill')).toBe('Split Bill');
     expect(actionLabel('Workspace created')).toBe('Workspace created');
   });
 });

@@ -72,7 +72,12 @@ const LABELS: Readonly<Record<string, string>> = {
   'order.quantity': 'Item Quantity Changed',
   'order.discount': 'Discount Applied',
   'order.confirm': 'Order Sent',
-  'order.payment': 'Payment Received',
+  // The founder's corrections of 2026-12-10, CNC #5 and #8: a bill sent to
+  // payment is "Awaiting Payment" and money short of its balance "Part
+  // Paid", the POS cards' and filter tabs' own words. "Payment Received"
+  // read as money taken when none was.
+  'order.payment': 'Awaiting Payment',
+  'order.partPay': 'Part Paid',
   'order.settle': 'Order Settled',
   'order.cancel': 'Order Cancelled',
   'order.reopen': 'Order Reopened',
@@ -205,6 +210,8 @@ function label(key: string): string {
  * every other enum value becomes its words (`IN_PROGRESS` → `In Progress`).
  */
 const ENUM_LABELS: Readonly<Record<string, string>> = {
+  // OrderStatus.PAYMENT, as the POS cards and filter tabs name it (CNC #5).
+  PAYMENT: 'Awaiting Payment',
   MM80: '80mm',
   MM58: '58mm',
   A4: 'A4',
