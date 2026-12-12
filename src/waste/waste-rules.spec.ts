@@ -5,6 +5,7 @@ import {
   WasteReason,
   WasteStatus,
 } from '../../generated/cnc-client';
+import { QTY_MAX } from '../common/stock-qty';
 import { INT4_MAX } from '../prisma/int4';
 import {
   BAR_WASTE_ONLY_MESSAGE,
@@ -83,14 +84,17 @@ describe('waste rules', () => {
   });
 
   describe('qtyReasonProblem', () => {
-    it('waste must be a whole quantity', () => {
+    it('takes a decimal quantity, up to 3 places (correction #3)', () => {
       expect(
         qtyReasonProblem(1.5, WasteReason.BURNT, CREATE_QTY_REASON_MESSAGE),
+      ).toBeNull();
+      expect(
+        qtyReasonProblem(1.2345, WasteReason.BURNT, CREATE_QTY_REASON_MESSAGE),
       ).toBe(CREATE_QTY_REASON_MESSAGE);
     });
 
-    it('refuses zero, negatives, text and an Int overflow, in the command’s words', () => {
-      for (const qty of [0, -1, '2', null, undefined, INT4_MAX + 1]) {
+    it('refuses zero, negatives, text and too large a figure, in the command’s words', () => {
+      for (const qty of [0, -1, '2', null, undefined, QTY_MAX + 1]) {
         expect(
           qtyReasonProblem(qty, WasteReason.SPOILED, EDIT_QTY_REASON_MESSAGE),
         ).toBe(EDIT_QTY_REASON_MESSAGE);
@@ -106,7 +110,7 @@ describe('waste rules', () => {
       );
     });
 
-    it('accepts a whole quantity above zero with any of the nine reasons', () => {
+    it('accepts a quantity above zero with any of the nine reasons', () => {
       // Three were added by the founder's corrections of 2026-12-10 (CNC #11).
       expect(Object.values(WasteReason)).toEqual([
         'SPOILED',
@@ -123,7 +127,7 @@ describe('waste rules', () => {
       for (const reason of Object.values(WasteReason)) {
         expect(isWasteReason(reason)).toBe(true);
         expect(
-          qtyReasonProblem(INT4_MAX, reason, CREATE_QTY_REASON_MESSAGE),
+          qtyReasonProblem(QTY_MAX, reason, CREATE_QTY_REASON_MESSAGE),
         ).toBeNull();
       }
     });

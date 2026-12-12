@@ -32,6 +32,7 @@ import {
 } from './isolated-database';
 import { readBell } from './staff-bell';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 /**
  * The founder's C4 gate (plan §15, C4), steps 1 to 11, walked against the
@@ -726,7 +727,7 @@ describe('the C4 gate (e2e)', () => {
       select: { type: true, qty: true, location: true },
     });
 
-    expect(movements).toEqual([
+    expect(plainQtys(movements)).toEqual([
       {
         type: StockMovementType.BAR_SALE,
         qty: -3,
@@ -763,7 +764,7 @@ describe('the C4 gate (e2e)', () => {
           orderBy: { createdAt: 'asc' },
           select: { type: true, qty: true },
         })
-      ).map((m) => [m.type, m.qty]),
+      ).map((m) => [m.type, m.qty.toNumber()]),
     ).toEqual([
       [StockMovementType.BAR_SALE, -3],
       [StockMovementType.SETTLEMENT_REVERSAL, 3],

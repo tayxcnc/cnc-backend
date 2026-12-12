@@ -6,6 +6,7 @@ import {
   isApprovedPurchase,
   isClosedPurchase,
   isLineCost,
+  lineTotalKobo,
   purchaseTotalKobo,
   receivedValueKobo,
   receiveTaskTitle,
@@ -30,6 +31,18 @@ describe('purchase rules', () => {
       ]),
     ).toBe(21100000);
     expect(purchaseTotalKobo([])).toBe(0);
+  });
+
+  it('rounds each decimal line to the kobo, and totals the lines (correction #3)', () => {
+    // 2.5 packs at ₦3.33 is 832.5 kobo: 833, half up.
+    expect(lineTotalKobo(2.5, 333)).toBe(833);
+    expect(lineTotalKobo(0.1 + 0.2, 1000)).toBe(300);
+    expect(
+      purchaseTotalKobo([
+        { qtyPacks: 2.5, costKobo: 333 },
+        { qtyPacks: 1.5, costKobo: 333 },
+      ]),
+    ).toBe(833 + 500);
   });
 
   it('values what was received only', () => {

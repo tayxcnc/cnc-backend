@@ -30,7 +30,9 @@ import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
 } from '../common/dto/pagination.query';
+import { toQty } from '../common/stock-qty';
 import { watToday } from '../common/wat';
+import { madeDrinkIds, movesBarStock } from '../menu/made-drinks';
 import { customerPhone } from '../customers/profile-rules';
 import {
   LIMITED_DECISIONS,
@@ -562,7 +564,13 @@ export class OnlineOrdersService {
         order.id,
         order.number,
       );
-      const food = webDocketItems(wanted);
+      const food = webDocketItems(
+        wanted,
+        await madeDrinkIds(
+          tx,
+          wanted.map((line) => line.menuItemId),
+        ),
+      );
       const foodChanged = !sameDocketItems(food, latest?.items ?? []);
       const sendsDocket =
         (latest !== null || food.length > 0) &&
@@ -1351,18 +1359,22 @@ export class OnlineOrdersService {
     tx: Tx,
     actor: StaffPrincipal,
     orderNumber: string,
-    before: readonly BarLine[],
-    after: readonly BarLine[],
+    linesBefore: readonly BarLine[],
+    linesAfter: readonly BarLine[],
   ): Promise<void> {
+    // A made drink takes nothing from the Bar (the founder's correction
+    // #2), so only the bought drinks' lines move stock.
+    const made = await madeDrinkIds(
+      tx,
+      [...linesBefore, ...linesAfter].map((line) => line.menuItemId),
+    );
+    const before = linesBefore.filter((line) => movesBarStock(line, made));
+    const after = linesAfter.filter((line) => movesBarStock(line, made));
     const drinkIds = [
-      ...new Set(
-        [...before, ...after]
-          .filter((line) => line.department === Department.BAR)
-          .map((line) => line.menuItemId),
-      ),
+      ...new Set([...before, ...after].map((line) => line.menuItemId)),
     ];
 
-    if (drinkIds.length === 0) return;
+    if (drinkIds.length === 0 && linesAfter.length > 0) return;
 
     // What the order has taken from each Bar stock item so far, by its own
     // movements: the pairing may have changed since the sale.
@@ -1378,7 +1390,7 @@ export class OnlineOrdersService {
       _sum: { qty: true },
     });
     const taken = new Map(
-      movements.map((row) => [row.stockItemId, -(row._sum.qty ?? 0)]),
+      movements.map((row) => [row.stockItemId, -toQty(row._sum.qty)]),
     );
 
     let moves: { stockItemId: string; delta: number }[];

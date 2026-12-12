@@ -147,8 +147,8 @@ export class WasteController {
   @ApiResponse({
     status: 400,
     description:
-      '"Choose a stock location.", "Enter a whole quantity and a waste ' +
-      'reason.", "Select a stock item for this location.", or a missing ' +
+      '"Choose a stock location.", "Enter a quantity above zero and a ' +
+      'waste reason.", "Select a stock item for this location.", or a missing ' +
       'Idempotency-Key.',
     type: ApiErrorResponse,
   })
@@ -206,8 +206,8 @@ export class WasteController {
   @ApiResponse({
     status: 400,
     description:
-      '"Choose an item for this stock location.", "Enter a whole quantity ' +
-      'and waste reason.", "An admin correction requires a reason.", or a ' +
+      '"Choose an item for this stock location.", "Enter a quantity above ' +
+      'zero and waste reason.", "An admin correction requires a reason.", or a ' +
       'bad version.',
     type: ApiErrorResponse,
   })

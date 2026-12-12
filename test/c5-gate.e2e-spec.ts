@@ -24,6 +24,7 @@ import {
 } from './isolated-database';
 import { readBell } from './staff-bell';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 /**
  * The founder's C5 gate (plan §15, C5), steps 1 to 7, walked against the
@@ -270,7 +271,7 @@ describe('the C5 gate (e2e)', () => {
       select: { qty: true },
     });
 
-    return row?.qty ?? 0;
+    return row?.qty.toNumber() ?? 0;
   }
 
   it('1. the Storekeeper raises a purchase above ₦50,000; the Manager’s approval is refused with the Owner Approval Limit message, and the Owner approves', async () => {
@@ -363,7 +364,7 @@ describe('the C5 gate (e2e)', () => {
       where: { ref: asked.number },
       select: { location: true, qty: true, type: true },
     });
-    expect(moves).toEqual(
+    expect(plainQtys(moves)).toEqual(
       expect.arrayContaining([
         {
           location: StockLocation.STORE,

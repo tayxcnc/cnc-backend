@@ -16,7 +16,7 @@ import { ADMIN_REASON_MESSAGE } from '../src/common/admin-reason';
 import {
   LINES_DUPLICATE_MESSAGE,
   LINES_EMPTY_MESSAGE,
-  LINES_QTY_MESSAGE,
+  STOCK_LINES_QTY_MESSAGE,
 } from '../src/common/command-lines';
 import { NO_LONG_DASHES_MESSAGE } from '../src/common/no-long-dashes';
 import { CncTokenService } from '../src/auth/cnc-token.service';
@@ -55,6 +55,7 @@ import {
 } from './isolated-database';
 import { readBell } from './staff-bell';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQty } from './stock-rows';
 
 /**
  * Vendors and purchases (card C5-3) through HTTP and against Postgres:
@@ -325,7 +326,7 @@ describe('Vendors and purchases (e2e)', () => {
       select: { qty: true },
     });
 
-    return row?.qty ?? 0;
+    return row?.qty.toNumber() ?? 0;
   }
 
   /** The Store balance must equal the sum of the item's Store movements. */
@@ -335,7 +336,7 @@ describe('Vendors and purchases (e2e)', () => {
       _sum: { qty: true },
     });
 
-    expect(await storeBalance(stockItemId)).toBe(sum._sum.qty ?? 0);
+    expect(await storeBalance(stockItemId)).toBe(sum._sum.qty?.toNumber() ?? 0);
   }
 
   async function ledgerTotal(actor: Actor): Promise<number> {
@@ -447,7 +448,7 @@ describe('Vendors and purchases (e2e)', () => {
         where: { ref: gate.number },
         select: { type: true, qty: true, location: true, staffId: true },
       });
-      expect(movement).toEqual({
+      expect(plainQty(movement)).toEqual({
         type: StockMovementType.PURCHASE_RECEIPT,
         qty: 2,
         location: StockLocation.STORE,
@@ -750,8 +751,8 @@ describe('Vendors and purchases (e2e)', () => {
       const cases: [Record<string, unknown>[], unknown][] = [
         [[], [LINES_EMPTY_MESSAGE]],
         [[riceLine(1, 100), riceLine(2, 100)], [LINES_DUPLICATE_MESSAGE]],
-        [[riceLine(1.5, 100)], [LINES_QTY_MESSAGE]],
-        [[riceLine(0, 100)], [LINES_QTY_MESSAGE]],
+        [[riceLine(1.0005, 100)], [STOCK_LINES_QTY_MESSAGE]],
+        [[riceLine(0, 100)], [STOCK_LINES_QTY_MESSAGE]],
         [
           [{ ...riceLine(1, 100), vendorId: inactive.id }],
           ACTIVE_VENDOR_MESSAGE,
@@ -1107,7 +1108,7 @@ describe('Vendors and purchases (e2e)', () => {
         where: { ref: p.number, type: StockMovementType.PURCHASE_CORRECTION },
         select: { qty: true },
       });
-      expect(correction.qty).toBe(1);
+      expect(correction.qty.toNumber()).toBe(1);
 
       p = (
         await command('manager', p, 'archive', {

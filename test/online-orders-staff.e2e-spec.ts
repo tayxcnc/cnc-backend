@@ -76,6 +76,7 @@ import {
 } from './isolated-database';
 import { chargeSuccessBody, postSignedWebhook } from './paystack-webhooks';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 interface Money {
   billTotalKobo: number;
@@ -350,7 +351,7 @@ describe('Online Orders: the staff commands (e2e)', () => {
           },
         },
       })
-    )?.qty ?? 0;
+    )?.qty.toNumber() ?? 0;
 
   const ledgerRows = (role: StaffRole, action: string) =>
     prisma.approvalLedger.findMany({
@@ -595,13 +596,15 @@ describe('Online Orders: the staff commands (e2e)', () => {
       // The Bar: two drinks came back, by one movement.
       expect(await barBalance()).toBe(barBefore + 2);
       expect(
-        await prisma.stockMovement.findMany({
-          where: {
-            ref: edited.onlineOrder.orderNumber,
-            type: StockMovementType.WEB_SALE_RETURN,
-          },
-          select: { qty: true },
-        }),
+        plainQtys(
+          await prisma.stockMovement.findMany({
+            where: {
+              ref: edited.onlineOrder.orderNumber,
+              type: StockMovementType.WEB_SALE_RETURN,
+            },
+            select: { qty: true },
+          }),
+        ),
       ).toEqual([{ qty: 2 }]);
 
       // The edit is counted toward the manager's day by its size.

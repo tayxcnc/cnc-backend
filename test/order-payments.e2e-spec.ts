@@ -64,6 +64,7 @@ import { insufficientStockMessage } from '../src/stock/stock-messages';
 import { createTestApp } from './create-test-app';
 import { createSeededSettingsIfMissing } from './seeded-settings';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 /**
  * Point of Sale's money (C4-5) through HTTP and against Postgres:
@@ -474,14 +475,16 @@ describe('Order payments and corrections (e2e)', () => {
         },
         select: { qty: true },
       })
-    )?.qty ?? 0;
+    )?.qty.toNumber() ?? 0;
 
-  const movementsFor = (number: string) =>
-    prisma.stockMovement.findMany({
-      where: { ref: number },
-      orderBy: { createdAt: 'asc' },
-      select: { stockItemId: true, qty: true, type: true, location: true },
-    });
+  const movementsFor = async (number: string) =>
+    plainQtys(
+      await prisma.stockMovement.findMany({
+        where: { ref: number },
+        orderBy: { createdAt: 'asc' },
+        select: { stockItemId: true, qty: true, type: true, location: true },
+      }),
+    );
 
   describe('order.payment', () => {
     it('unconfirmed food changes cannot proceed to payment', async () => {
@@ -986,7 +989,7 @@ describe('Order payments and corrections (e2e)', () => {
             },
             select: { qty: true },
           })
-        ).qty;
+        ).qty.toNumber();
       const movementsBefore = await movements();
       const balanceBefore = await kitchenBalance();
       expect(balanceBefore).toBe(18);
@@ -1739,7 +1742,9 @@ describe('Order payments and corrections (e2e)', () => {
           where: { stockItemId, location: StockLocation.BAR },
           _sum: { qty: true },
         });
-        expect(await barBalance(stockItemId)).toBe(sum._sum.qty ?? 0);
+        expect(await barBalance(stockItemId)).toBe(
+          sum._sum.qty?.toNumber() ?? 0,
+        );
       }
     });
 

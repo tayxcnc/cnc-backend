@@ -34,6 +34,7 @@ import {
 import { createTestApp } from './create-test-app';
 import { createSeededSettingsIfMissing } from './seeded-settings';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 /**
  * Stock requests (C5-2) through HTTP and against Postgres: the Kitchen and
@@ -213,7 +214,7 @@ describe('Stock requests (e2e)', () => {
       select: { qty: true },
     });
 
-    return row?.qty ?? 0;
+    return row?.qty.toNumber() ?? 0;
   }
 
   /** The balance must equal the sum of the item's movements there. */
@@ -226,7 +227,9 @@ describe('Stock requests (e2e)', () => {
       _sum: { qty: true },
     });
 
-    expect(await balance(stockItemId, location)).toBe(sum._sum.qty ?? 0);
+    expect(await balance(stockItemId, location)).toBe(
+      sum._sum.qty?.toNumber() ?? 0,
+    );
   }
 
   const create = (
@@ -300,9 +303,12 @@ describe('Stock requests (e2e)', () => {
       });
       expect(asked.number).toMatch(/^SR-\d{6,}$/);
 
-      const half = await issue(StaffRole.STOREKEEPER, asked, 1.5).expect(400);
-      expect(messageOf(half)).toBe(
-        'Enter a whole number of bags within the remaining request.',
+      // Up to 3 decimal places since correction #3: a fourth is refused.
+      const fine = await issue(StaffRole.STOREKEEPER, asked, 1.0005).expect(
+        400,
+      );
+      expect(messageOf(fine)).toBe(
+        'Enter a number of bags above zero, within the remaining request.',
       );
 
       const sent = await issue(StaffRole.STOREKEEPER, asked, 2).expect(200);
@@ -326,7 +332,7 @@ describe('Stock requests (e2e)', () => {
         where: { stockItemId: rice.id, ref: asked.number },
         select: { location: true, qty: true, type: true, staffId: true },
       });
-      expect(moves).toEqual(
+      expect(plainQtys(moves)).toEqual(
         expect.arrayContaining([
           {
             location: StockLocation.STORE,
@@ -505,7 +511,7 @@ describe('Stock requests (e2e)', () => {
       }).expect(400);
       expect(messageOf(store)).toBe(ISSUE_LOCATION_MESSAGE);
 
-      for (const qty of [0, 1.5, -2, '2']) {
+      for (const qty of [0, 1.0005, -2, '2']) {
         const response = await create(StaffRole.KITCHEN, {
           stockItemId: kitchenOnly.id,
           qty,
@@ -542,7 +548,10 @@ describe('Stock requests (e2e)', () => {
       const after = await prisma.stockRequest.findUniqueOrThrow({
         where: { id: asked.id },
       });
-      expect(after).toMatchObject({
+      expect({
+        ...after,
+        issuedPacks: after.issuedPacks.toNumber(),
+      }).toMatchObject({
         issuedPacks: 0,
         status: StockRequestStatus.PENDING,
         version: 0,

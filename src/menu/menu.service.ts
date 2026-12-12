@@ -34,6 +34,7 @@ import type {
   PublicMenuResponse,
 } from './dto/public-menu.response';
 import {
+  MADE_DRINK_ONLY_MESSAGE,
   MENU_CATEGORY_MESSAGE,
   MENU_ITEM_NOT_FOUND_MESSAGE,
 } from './menu-messages';
@@ -52,6 +53,7 @@ const MENU_ITEM_COLUMNS = {
   description: true,
   priceKobo: true,
   signature: true,
+  made: true,
   active: true,
   showOnline: true,
   photo: true,
@@ -158,6 +160,7 @@ function auditView(row: MenuItemRow) {
     category: row.staffCategoryName,
     description: row.description,
     priceKobo: row.priceKobo,
+    made: row.made,
     active: row.active,
     showOnline: row.showOnline,
     photoAlt: row.photoAlt,
@@ -238,6 +241,10 @@ export class MenuService {
   ): Promise<MenuItemResponse> {
     this.assertMayCreate(actor);
 
+    if (request.made === true && request.department !== Department.BAR) {
+      throw new BadRequestException(MADE_DRINK_ONLY_MESSAGE);
+    }
+
     const category = await this.staffCategory(
       tx,
       request.staffCategoryId,
@@ -260,6 +267,7 @@ export class MenuService {
         name: request.name,
         description: request.description ?? '',
         priceKobo: request.priceKobo,
+        made: request.made ?? false,
         active: request.active ?? true,
         showOnline: request.showOnline ?? true,
         photoAlt: request.photoAlt || null,
@@ -358,6 +366,13 @@ export class MenuService {
       if (request.active !== undefined) data.active = request.active;
       if (request.showOnline !== undefined) {
         data.showOnline = request.showOnline;
+      }
+      if (request.made !== undefined) {
+        if (request.made && current.department !== Department.BAR) {
+          throw new BadRequestException(MADE_DRINK_ONLY_MESSAGE);
+        }
+
+        data.made = request.made;
       }
       if (request.photoAlt !== undefined) {
         data.photoAlt = request.photoAlt === '' ? null : request.photoAlt;
@@ -599,6 +614,7 @@ export class MenuService {
       description: row.description,
       priceKobo: row.priceKobo,
       signature: row.signature,
+      made: row.made,
       active: row.active,
       showOnline: row.showOnline,
       photoUrl: await this.photos.signedUrlOrNull(row.photo),

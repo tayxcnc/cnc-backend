@@ -3,7 +3,7 @@ import {
   StockLocation,
   StockRequestStatus,
 } from '../../generated/cnc-client';
-import { INT4_MAX } from '../prisma/int4';
+import { QTY_MAX } from '../common/stock-qty';
 import {
   isOpenRequest,
   issueProblem,
@@ -56,24 +56,34 @@ describe('stock request rules', () => {
     const request = { qtyPacks: 3, issuedPacks: 1 };
     const rice = { pack: 'bag', factor: 50 };
     const sentence =
-      'Enter a whole number of bags within the remaining request.';
+      'Enter a number of bags above zero, within the remaining request.';
 
-    it.each([1, 2])('accepts %p of the 2 bags still wanted', (qty) => {
-      expect(issueProblem(qty, request, rice)).toBeNull();
-    });
+    it.each([1, 2, 1.5, 0.25])(
+      'accepts %p of the 2 bags still wanted (decimals: correction #3)',
+      (qty) => {
+        expect(issueProblem(qty, request, rice)).toBeNull();
+      },
+    );
 
-    it.each([0, -1, 1.5, 3, '2', null, undefined])(
+    it.each([0, -1, 2.001, 1.2345, 3, '2', null, undefined])(
       'refuses %p with the pack named',
       (qty) => {
         expect(issueProblem(qty, request, rice)).toBe(sentence);
       },
     );
 
-    it('refuses packs whose units would not fit an Int column', () => {
-      const huge = { qtyPacks: INT4_MAX, issuedPacks: 0 };
+    it('issues exactly what is left after decimal issues', () => {
+      // 0.1 + 0.2 is not 0.3 in JavaScript: the remainder is rounded.
+      expect(
+        issueProblem(0.7, { qtyPacks: 1, issuedPacks: 0.3 }, rice),
+      ).toBeNull();
+    });
 
-      expect(issueProblem(INT4_MAX, huge, { pack: 'crate', factor: 2 })).toBe(
-        'Enter a whole number of crates within the remaining request.',
+    it('refuses packs whose units would pass QTY_MAX', () => {
+      const huge = { qtyPacks: QTY_MAX, issuedPacks: 0 };
+
+      expect(issueProblem(QTY_MAX, huge, { pack: 'crate', factor: 2 })).toBe(
+        'Enter a number of crates above zero, within the remaining request.',
       );
     });
   });

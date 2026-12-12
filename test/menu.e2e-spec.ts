@@ -218,7 +218,7 @@ describe('Menu & Prices (e2e)', () => {
       });
 
       expect(item.stockItemId).toBe(stock.id);
-      expect(stock).toMatchObject({
+      expect({ ...stock, minimum: stock.minimum.toNumber() }).toMatchObject({
         name,
         kind: 'BAR',
         unit: 'serving',

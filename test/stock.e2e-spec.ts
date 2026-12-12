@@ -18,7 +18,7 @@ import { ADMIN_REASON_MESSAGE } from '../src/common/admin-reason';
 import {
   LINES_DUPLICATE_MESSAGE,
   LINES_EMPTY_MESSAGE,
-  LINES_QTY_MESSAGE,
+  STOCK_LINES_QTY_MESSAGE,
 } from '../src/common/command-lines';
 import { watToday } from '../src/common/wat';
 import { IDEMPOTENCY_KEY_REQUIRED } from '../src/idempotency/idempotency-key.decorator';
@@ -48,6 +48,7 @@ import {
 import { createTestApp } from './create-test-app';
 import { createSeededSettingsIfMissing } from './seeded-settings';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 /**
  * The stock core (C4-2) through HTTP and against Postgres: stock items and
@@ -308,7 +309,7 @@ describe('Stock core (e2e)', () => {
       select: { qty: true },
     });
 
-    expect(balance?.qty ?? 0).toBe(sum._sum.qty ?? 0);
+    expect(balance?.qty.toNumber() ?? 0).toBe(sum._sum.qty?.toNumber() ?? 0);
   }
 
   describe('stock items (stockitem.create, stockitem.save)', () => {
@@ -461,7 +462,7 @@ describe('Stock core (e2e)', () => {
   });
 
   describe('stock count (stock.count)', () => {
-    it('stock count records only the differences, in whole numbers', async () => {
+    it('stock count records only the differences, to 3 decimal places (correction #3)', async () => {
       const a = await kitchenItem();
       const b = await kitchenItem();
       await opening(a.id, StockLocation.STORE, 8);
@@ -498,17 +499,36 @@ describe('Stock core (e2e)', () => {
         where: { stockItemId: a.id },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       });
-      expect(movement).toMatchObject({
+      expect({ ...movement, qty: movement.qty.toNumber() }).toMatchObject({
         type: StockMovementType.STOCK_COUNT,
         qty: -3,
         ref: 'Stock count',
         staffId: staffId.STOREKEEPER,
       });
 
+      // 2.5 kg of rice is a count the founder asked for (correction #3).
       const half = await count(StaffRole.STOREKEEPER, StockLocation.STORE, [
         { stockItemId: a.id, counted: 2.5 },
-      ]).expect(400);
-      expect(messageOf(half)).toEqual([COUNT_WHOLE_MESSAGE]);
+      ]).expect(201);
+      expect((half.body as { changes: unknown }).changes).toEqual([
+        {
+          stockItemId: a.id,
+          name: a.name,
+          recorded: 5,
+          counted: 2.5,
+          difference: -2.5,
+        },
+      ]);
+      expect((await balanceOf(a.id, StockLocation.STORE)).qty).toBe(2.5);
+
+      for (const counted of [2.0005, -0.5]) {
+        const refused = await count(
+          StaffRole.STOREKEEPER,
+          StockLocation.STORE,
+          [{ stockItemId: a.id, counted }],
+        ).expect(400);
+        expect(messageOf(refused)).toEqual([COUNT_WHOLE_MESSAGE]);
+      }
 
       await expectLedgerHolds(a.id, StockLocation.STORE);
     });
@@ -747,7 +767,7 @@ describe('Stock core (e2e)', () => {
         orderBy: { location: 'asc' },
         select: { location: true, qty: true, type: true },
       });
-      expect(moves).toEqual(
+      expect(plainQtys(moves)).toEqual(
         expect.arrayContaining([
           {
             location: StockLocation.STORE,
@@ -790,7 +810,7 @@ describe('Stock core (e2e)', () => {
       const half = await issue(StaffRole.STOREKEEPER, {
         location: StockLocation.BAR,
         stockItemId: barStockId,
-        qty: 1.5,
+        qty: 1.0005,
       }).expect(400);
       expect(messageOf(half)).toEqual([WHOLE_ABOVE_ZERO_MESSAGE]);
     });
@@ -861,7 +881,7 @@ describe('Stock core (e2e)', () => {
   });
 
   describe('Correct Balance (stock.adjust)', () => {
-    it('correct balance takes Add or Remove, a whole number and a reason', async () => {
+    it('correct balance takes Add or Remove, a quantity to 3 decimal places and a reason', async () => {
       const item = await kitchenItem();
       await opening(item.id, StockLocation.KITCHEN, 10);
 
@@ -893,9 +913,20 @@ describe('Stock core (e2e)', () => {
         stockItemId: item.id,
         direction: 'ADD',
         qty: 0.5,
-        reason: 'x',
-      }).expect(400);
-      expect(messageOf(half)).toEqual([WHOLE_ABOVE_ZERO_MESSAGE]);
+        reason: 'Half tray',
+      }).expect(201);
+      expect(half.body).toMatchObject({ qty: 0.5, balance: 7.5 });
+
+      for (const qty of [0.0005, 0]) {
+        const refused = await adjust(StaffRole.OWNER, {
+          location: StockLocation.KITCHEN,
+          stockItemId: item.id,
+          direction: 'ADD',
+          qty,
+          reason: 'x',
+        }).expect(400);
+        expect(messageOf(refused)).toEqual([WHOLE_ABOVE_ZERO_MESSAGE]);
+      }
 
       const blank = await adjust(StaffRole.OWNER, {
         location: StockLocation.KITCHEN,
@@ -909,7 +940,7 @@ describe('Stock core (e2e)', () => {
       const movement = await prisma.stockMovement.findFirstOrThrow({
         where: { stockItemId: item.id, ref: 'Miscount' },
       });
-      expect(movement).toMatchObject({
+      expect({ ...movement, qty: movement.qty.toNumber() }).toMatchObject({
         type: StockMovementType.ADMIN_ADJUSTMENT,
         qty: -4,
         staffId: staffId.OWNER,
@@ -1173,7 +1204,7 @@ describe('Stock core (e2e)', () => {
       const zero = await save(StaffRole.MANAGER, dishId, [
         { stockItemId: rice.id, qty: 0 },
       ]).expect(400);
-      expect(messageOf(zero)).toEqual([LINES_QTY_MESSAGE]);
+      expect(messageOf(zero)).toEqual([STOCK_LINES_QTY_MESSAGE]);
     });
 
     it('is managers only', async () => {

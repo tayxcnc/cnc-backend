@@ -6,7 +6,7 @@ import { Checked, requiredText } from '../../common/checked';
 import {
   LINES_DUPLICATE_MESSAGE,
   LINES_EMPTY_MESSAGE,
-  LINES_QTY_MESSAGE,
+  STOCK_LINES_QTY_MESSAGE,
   POSITIVE_STOCK_LINES,
   ValidLines,
 } from '../../common/command-lines';
@@ -42,9 +42,10 @@ export class PurchaseLineRequest {
   stockItemId!: string;
 
   @ApiProperty({
-    description: 'Whole packs ("Bought As") ordered.',
-    minimum: 1,
-    example: 2,
+    description: 'Packs ("Bought As") ordered, up to 3 decimal places.',
+    exclusiveMinimum: true,
+    minimum: 0,
+    example: 2.5,
   })
   qty!: number;
 
@@ -78,7 +79,7 @@ const purchaseLines = () =>
 
 const LINES_DESCRIPTION =
   `"${LINES_EMPTY_MESSAGE}", "${LINES_DUPLICATE_MESSAGE}" for an item named ` +
-  `twice, "${LINES_QTY_MESSAGE}"; then, line by line, the vendor and the ` +
+  `twice, "${STOCK_LINES_QTY_MESSAGE}"; then, line by line, the vendor and the ` +
   `item and cost.`;
 
 /** Body of `POST /staff/purchases`: `purchase.create`. */

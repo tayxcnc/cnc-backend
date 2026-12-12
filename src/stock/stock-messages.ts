@@ -43,8 +43,13 @@ export const ISSUE_LOCATION_MESSAGE = 'Choose Kitchen or Bar.';
  */
 export const ISSUE_ITEM_MESSAGE = 'Select an item for this stock location.';
 
-/** `request.create`: packs that are not a whole number above zero. */
-export const REQUEST_QTY_MESSAGE = 'Enter a whole quantity above zero.';
+/**
+ * `request.create`: packs that are not above zero or have more than three
+ * decimal places. Was "Enter a whole quantity above zero." until stock
+ * quantities took decimals (the founder's correction #3 of 2026-12-10).
+ */
+export const REQUEST_QTY_MESSAGE =
+  'Enter a quantity above zero, with up to 3 decimal places.';
 
 /**
  * `request.issue` and `request.reject` on a request that is Issued or
@@ -53,13 +58,14 @@ export const REQUEST_QTY_MESSAGE = 'Enter a whole quantity above zero.';
 export const REQUEST_NOT_OPEN_MESSAGE = 'This request is no longer open.';
 
 /**
- * `request.issue`: packs that are not whole, not above zero, or more than
- * the request still wants. "Enter a whole number of bags within the
- * remaining request." The demo pluralises the item's "Bought As" with an
- * `s`, and so does this.
+ * `request.issue`: packs that are not above zero, have more than three
+ * decimal places, or are more than the request still wants. "Enter a
+ * number of bags above zero, within the remaining request." The demo
+ * pluralises the item's "Bought As" with an `s`, and so does this. "Whole"
+ * left the sentence with the founder's correction #3 of 2026-12-10.
  */
 export function issueWithinRequestMessage(pack: string): string {
-  return `Enter a whole number of ${pack}s within the remaining request.`;
+  return `Enter a number of ${pack}s above zero, within the remaining request.`;
 }
 
 /** `request.reject` without a reason. */
@@ -76,8 +82,13 @@ export const STOCK_REQUEST_NOT_FOUND_MESSAGE = 'Stock request not found.';
 /** A requests filter naming an unknown status (400). New. */
 export const REQUEST_STATUS_FILTER_MESSAGE = 'Choose a request status.';
 
-/** `stock.issue` and `stock.adjust`: a quantity that is not whole and above zero. */
-export const WHOLE_ABOVE_ZERO_MESSAGE = 'Enter a whole number above zero.';
+/**
+ * `stock.issue` and `stock.adjust`: a quantity that is not above zero or
+ * has more than three decimal places (the founder's correction #3; was
+ * "Enter a whole number above zero.").
+ */
+export const WHOLE_ABOVE_ZERO_MESSAGE =
+  'Enter a number above zero, with up to 3 decimal places.';
 
 /** `stock.count` and `stock.adjust`: no location, or an unknown one. */
 export const STOCK_LOCATION_MESSAGE = 'Choose a stock location.';
@@ -89,9 +100,13 @@ export const COUNT_ROLE_MESSAGE =
 /** `stock.count` with no figures. */
 export const COUNT_EMPTY_MESSAGE = 'Enter at least one counted figure.';
 
-/** `stock.count` with a figure that is not a whole number of zero or more. */
+/**
+ * `stock.count` with a figure below zero or with more than three decimal
+ * places: 2.5 kg is a count (the founder's correction #3 of 2026-12-10;
+ * was "Counted figures must be whole numbers of zero or more.").
+ */
 export const COUNT_WHOLE_MESSAGE =
-  'Counted figures must be whole numbers of zero or more.';
+  'Counted figures must be zero or more, with up to 3 decimal places.';
 
 /** `stock.adjust` (and, on the server, `stock.count`): an item the location does not hold. */
 export const LOCATION_ITEM_MESSAGE = 'Choose an item for this location.';
@@ -114,8 +129,12 @@ export const ITEM_CONVERSION_MESSAGE =
 export const ITEM_UNITS_MESSAGE =
   'Enter units, a whole conversion above zero and a non-negative minimum.';
 
-/** `mapping.save`: a menu item that is missing or not a Restaurant item. */
-export const MAPPING_FOOD_MESSAGE = 'Choose a food menu item.';
+/**
+ * `mapping.save`: a menu item that is missing, or neither a Restaurant item
+ * nor a made drink (the founder's correction #2 of 2026-12-10; was "Choose
+ * a food menu item.").
+ */
+export const MAPPING_FOOD_MESSAGE = 'Choose a food menu item or a made drink.';
 
 /** `mapping.save`: a stock item that is missing or not a Kitchen item. */
 export const MAPPING_PORTION_MESSAGE = 'Choose a kitchen portion.';

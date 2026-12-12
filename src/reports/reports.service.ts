@@ -495,7 +495,7 @@ export class ReportsService {
       { vendorId: string; kobo: bigint }[]
     >`
       SELECT l."vendorId",
-             SUM(l."receivedPacks"::bigint * l."costKobo")::bigint AS "kobo"
+             SUM(ROUND(l."receivedPacks" * l."costKobo"))::bigint AS "kobo"
         FROM "PurchaseLine" l
         JOIN "Purchase" p ON p."id" = l."purchaseId"
        WHERE p."status" = 'FULFILLED'

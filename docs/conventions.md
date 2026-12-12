@@ -1820,7 +1820,8 @@ They are here so the first card that builds it starts from the rule.
   roles no choice, so a sent location is ignored as the demo ignores it; a
   manager's missing or Store location is "Choose Kitchen or Bar.". The item
   must be one the location holds (`locationHolds`).
-- **A request asks for whole packs, as the Store counts them; an issue
+- **A request asks for packs, as the Store counts them (to 3 decimal
+  places since the founder's correction #3); an issue
   moves −packs at the Store (`ISSUE_TO_KITCHEN`/`ISSUE_TO_BAR`) and +packs ×
   How Many in One at the request's location (`STOCK_RECEIVED`), both through
   `StockLedgerService.move` with the request number as the ref** (plan
@@ -1830,10 +1831,10 @@ They are here so the first card that builds it starts from the rule.
   under the same type whichever route made it.
 - **An issue's packs are judged in the service, not the DTO
   (`issueProblem`), because the demo's sentence names the item's pack:
-  "Enter a whole number of bags within the remaining request."** The DTO
-  only admits the field (`@Allow()`); a figure that is not whole, not above
-  zero, above what is left, or whose units would not fit an `Int` column
-  answers that one sentence.
+  "Enter a number of bags above zero, within the remaining request."** The
+  DTO only admits the field (`@Allow()`); a figure with more than 3 decimal
+  places, not above zero, above what is left, or whose units pass
+  `QTY_MAX` answers that one sentence.
 - **`request.issue` applies `MoneyControlService.notOwn` with
   `OWN_RECORD_KINDS.stockRequest`, by staff id; the Owner is exempt** (the
   demo's `notOwn(r.by, 'stock request')`, plan §6.2 "issue: N"). Only a
@@ -2013,7 +2014,7 @@ They are here so the first card that builds it starts from the rule.
 - **`waste.create` checks in the demo's order (location, the role's own
   location, quantity and reason, item), so the item, quantity and reason
   are `@Allow()` in the DTO and judged in the service.** The demo's sentences
-  each cover two fields ("Enter a whole quantity and a waste reason.",
+  each cover two fields ("Enter a quantity above zero and a waste reason.",
   "Choose an item for this stock location."); checked in the DTO, a request
   wrong in both would answer the sentence twice (*Errors*). `waste.edit`
   does the same with its own words, after its reason (`@AdminReason`).
@@ -2501,8 +2502,9 @@ They are here so the first card that builds it starts from the rule.
   dated today in Lagos, not with the bill's business date.** The cash count
   (C4-8) compares a day's cash payments with the drawer, so a carried bill
   settled after midnight belongs to the day the money was taken.
-- **A Bar bill's drinks leave the Bar at `order.settle` and return at
-  `order.reverse`, through `StockLedgerService.move` in the same
+- **A Bar bill's bought drinks leave the Bar at `order.settle` and return at
+  `order.reverse` (a made drink moves no Bar stock: the founder's
+  correction #2), through `StockLedgerService.move` in the same
   transaction, one movement per paired stock item in id order** (plan
   §7.2). The settle's state check and version claim make the deduction
   happen once per settlement; the reversal's "Select a settled POS order."
@@ -3784,11 +3786,12 @@ digests instead: a push at midnight would wake people).
   own `feeKobo`** (Q21: a separate line; Q33: nothing added for Paystack).
   The demo's `paid === totals(bill).total + fee` completion rule (C7-4)
   reads them that way.
-- **The docket is revision 1 of the Restaurant lines only, written through
-  `DocketsService.write` with the fulfilment, the scheduled time and the
-  customer's note ("Note for the kitchen or rider"); a cart of drinks
-  alone gets no docket and revision 0.** Drinks never go to the kitchen
-  (§7.4), so the crosscheck never says "Mapping required" for them.
+- **The docket is revision 1 of the Restaurant lines and made drinks,
+  written through `DocketsService.write` with the fulfilment, the scheduled
+  time and the customer's note ("Note for the kitchen or rider"); a cart of
+  bought drinks alone gets no docket and revision 0.** Bought drinks never
+  go to the kitchen (§7.4), so the crosscheck never says "Mapping required"
+  for them; a made drink does (the founder's correction #2).
 - **The drinks leave the Bar as `WEB_SALE` movements through
   `StockLedgerService.move` with `allowNegative`, one per paired stock
   item by the sum of its lines, in stock id order (`webSalePlan`); a drink
@@ -4588,6 +4591,38 @@ batches; each rule below names its item.
   after its bills are all settled (#9)**, by the founder's decision of
   2026-12-12 to let it free itself (overriding D20 there); Reception or a
   manager can still free it sooner. Also under *Reception*.
+- **A Bar drink can be marked as made (`MenuItem.made`; #2), and a made
+  drink is the kitchen's, not the Bar's.** Its lines go on a kitchen docket
+  with the food (`goesOnDocket`, `src/menu/made-drinks.ts`), so a Bar bill
+  with a made drink is confirmed and printed like a Restaurant bill, and
+  `order.payment` waits for the latest docket on any bill
+  (`unsentChanges`, `kitchenLines`). The kitchen enters what went into it
+  from Kitchen stock against that docket, and may give it a comparison
+  rule. It takes nothing from Bar stock: settle, reverse, the web sale and
+  web edits move only bought drinks (`movesBarStock`), and the Bar's short
+  warning at checkout skips it. A Bar bill of bought drinks only has no
+  docket and is refused one, as before. A CHECK keeps `made` to Bar items,
+  because a made Restaurant dish means nothing. The made drink keeps its
+  paired Bar stock item, so turning `made` off later needs no new pairing,
+  but that item leaves the balances list, the low-stock bell and the
+  overview while the drink is made (`NOT_MADE_DRINK_STOCK`), because its
+  figure no longer moves and would sit there low forever. The founder chose
+  "made once" (a flag on the item) over asking at every sale.
+- **Every stock quantity takes up to 3 decimal places (#3): balances,
+  movements, the reorder level, requests and issues, purchases and
+  receipts, counts, waste, kitchen entries and comparison rules.** The
+  columns are `numeric(14, 3)`, and `src/common/stock-qty.ts` is the one
+  crossing between them and JavaScript: `toQty` for the wire (Prisma reads a
+  `Decimal`), `roundQty` on every sum and product (0.1 + 0.2 is not 0.3 in
+  JavaScript), `decimalQty` for a write, `isStockQty` for a check. A fourth
+  decimal place is refused, not rounded, so a figure is stored as typed.
+  Money stays whole kobo: a purchase line's total and a waste or stock
+  value round to the kobo (`lineTotalKobo`). A stock item's conversion
+  (`factor`, units in a pack) stays a whole number, because it is a count
+  of portions, not a quantity; so do order lines. The sentences that said
+  "whole number" now say "with up to 3 decimal places". The migration
+  changes the column types in place, which fires no row trigger, so the
+  append-only movements table takes it.
 
 ## Making changes to source files
 

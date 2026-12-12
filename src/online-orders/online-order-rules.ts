@@ -6,6 +6,7 @@ import {
   OnlineOrderMode,
 } from '../../generated/cnc-client';
 import { watToday } from '../common/wat';
+import { goesOnDocket } from '../menu/made-drinks';
 import type { PricedLine } from '../ordering/cart-pricing';
 import { docketItem, type DocketItem } from '../orders/docket-items';
 import { chooseOptionMessage } from '../orders/order-messages';
@@ -69,15 +70,17 @@ export function onlineOrderMode(
 }
 
 /**
- * The web docket's items: the **Restaurant lines only**, in the cart's
- * order (plan §7.4 step 4: drinks are not sent to the kitchen). Empty for
- * a cart of drinks alone, which then gets no docket.
+ * The web docket's items: the Restaurant lines and the made drinks' lines,
+ * in the cart's order (plan §7.4 step 4: bought drinks are not sent to the
+ * kitchen; a made drink is, the founder's correction #2 of 2026-12-10).
+ * Empty for a cart of bought drinks alone, which then gets no docket.
  */
 export function webDocketItems(
   lines: readonly (DocketItem & Pick<PricedLine, 'department'>)[],
+  made: ReadonlySet<string>,
 ): DocketItem[] {
   return lines
-    .filter((line) => line.department === Department.RESTAURANT)
+    .filter((line) => goesOnDocket(line, made))
     .map((line) => docketItem(line));
 }
 

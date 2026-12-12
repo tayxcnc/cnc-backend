@@ -928,7 +928,7 @@ describe('C8-6: the Backend Brief’s acceptance list (e2e)', () => {
           counts: [
             {
               stockItemId: steak.id,
-              counted: ((await balance())?.qty ?? 0) - 10,
+              counted: ((await balance())?.qty.toNumber() ?? 0) - 10,
             },
           ],
         },
