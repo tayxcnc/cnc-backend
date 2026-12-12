@@ -18,7 +18,7 @@ import {
   formatIsoDate,
   parseIsoDate,
 } from '../src/common/calendar-date';
-import { watToday } from '../src/common/wat';
+import { watMinutesOfDay, watToday } from '../src/common/wat';
 import { IDEMPOTENCY_KEY_REQUIRED } from '../src/idempotency/idempotency-key.decorator';
 import { IDEMPOTENCY_KEY_REUSED } from '../src/idempotency/idempotency.service';
 import { CncPrismaService } from '../src/prisma/cnc-prisma.service';
@@ -281,6 +281,42 @@ describe('Reception (e2e)', () => {
     return response.body as Booking;
   }
 
+  /**
+   * A booking time two minutes from now, today, for the checks that need
+   * one within 3 hours of now (#6): today's hours are opened all day on
+   * this suite's database so any hour of the run works. `restore` puts
+   * them back.
+   */
+  async function soonToday(): Promise<{
+    time: string;
+    restore: () => Promise<unknown>;
+  }> {
+    const dayOfWeek = watToday(new Date()).getUTCDay();
+    const before = await prisma.openingHoursDay.findUniqueOrThrow({
+      where: { dayOfWeek },
+    });
+
+    await prisma.openingHoursDay.update({
+      where: { dayOfWeek },
+      data: { isClosed: false, opensAtMinutes: 0, closesAtMinutes: 1440 },
+    });
+
+    const soon = Math.min(watMinutesOfDay(new Date()) + 2, 1439);
+
+    return {
+      time: `${String(Math.floor(soon / 60)).padStart(2, '0')}:${String(soon % 60).padStart(2, '0')}`,
+      restore: () =>
+        prisma.openingHoursDay.update({
+          where: { dayOfWeek },
+          data: {
+            isClosed: before.isClosed,
+            opensAtMinutes: before.opensAtMinutes,
+            closesAtMinutes: before.closesAtMinutes,
+          },
+        }),
+    };
+  }
+
   /** A booking written directly: one the routes refuse to make now (in the past). */
   async function insertBooking(
     tableId: string,
@@ -400,7 +436,12 @@ describe('Reception (e2e)', () => {
 
     it('10. check-in, then release: the table is Occupied, then free, and the booking Completed', async () => {
       const table = await newTable();
-      const arrival = await insertBooking(table.id, today(), 0);
+      // Booked for now: its 3 hours (#6) have not passed, so no reminder.
+      const arrival = await insertBooking(
+        table.id,
+        today(),
+        watMinutesOfDay(new Date()),
+      );
 
       const checkedIn = await command(arrival.id, 'check-in', 0).expect(200);
       const { reservation, session } = checkedIn.body as {
@@ -528,6 +569,75 @@ describe('Reception (e2e)', () => {
         ),
       ).toBe(false);
     });
+
+    it('reminds Reception to free a booked table when its 3 hours are up, and to mark a no-show an hour after the time (#6)', async () => {
+      const now = watMinutesOfDay(new Date());
+      // Both bookings are written directly, at times the routes refuse now.
+      // Started 2 hours ago: seated, its 3 hours not yet up.
+      const seatedTable = await newTable();
+      const seatedAt = now >= 120 ? now - 120 : now;
+      const seatedBooking = await insertBooking(
+        seatedTable.id,
+        today(),
+        seatedAt,
+      );
+      const checkedIn = await command(seatedBooking.id, 'check-in', 0).expect(
+        200,
+      );
+      const seating = (checkedIn.body as { session: Session }).session;
+      const freeItem = (items: BellItem[]) =>
+        items.find((item) => item.id.startsWith(`free:${seatedTable.id}:`));
+
+      expect(seating.reminderDue).toBe(false);
+      expect(freeItem(await bell(StaffRole.RECEPTION))).toBeUndefined();
+
+      // Its 3 hours up (booked 181 minutes ago, though seated just now).
+      if (now >= 181) {
+        await prisma.reservation.update({
+          where: { id: seatedBooking.id },
+          data: { startMinutes: now - 181 },
+        });
+        expect(freeItem(await bell(StaffRole.RECEPTION))?.detail).toBe(
+          `Booth ${seatedTable.ref.slice(3)} · Direct Guest's ${String(Math.floor((now - 181) / 60)).padStart(2, '0')}:${String((now - 181) % 60).padStart(2, '0')} booking has had its 3 hours. Free it if they have left.`,
+        );
+      }
+
+      // Not checked in 59 minutes after its time: not yet; at 61: due.
+      const missed = await newTable();
+      const missedBooking = await insertBooking(
+        missed.id,
+        today(),
+        Math.max(now - 59, 0),
+      );
+      const noShowItem = (items: BellItem[]) =>
+        items.find((item) => item.id === `noshow:${missedBooking.id}`);
+
+      expect(noShowItem(await bell(StaffRole.RECEPTION))).toBeUndefined();
+
+      if (now >= 61) {
+        await prisma.reservation.update({
+          where: { id: missedBooking.id },
+          data: { startMinutes: now - 61 },
+        });
+
+        const item = noShowItem(await bell(StaffRole.RECEPTION));
+
+        expect(item).toMatchObject({
+          title: 'No-Show Reminder',
+          page: 'reception',
+          category: 'Reception',
+        });
+        expect(item!.detail).toContain(
+          `${missedBooking.number} · Direct Guest`,
+        );
+        expect(noShowItem(await bell(StaffRole.MANAGER))).toBeDefined();
+        expect(noShowItem(await bell(StaffRole.WAITER))).toBeUndefined();
+
+        // Marked a no-show: the reminder leaves.
+        await command(missedBooking.id, 'no-show', 0).expect(200);
+        expect(noShowItem(await bell(StaffRole.RECEPTION))).toBeUndefined();
+      }
+    });
   });
 
   describe('one active booking per table and date', () => {
@@ -551,7 +661,7 @@ describe('Reception (e2e)', () => {
       ).toBe(1);
     });
 
-    it('a booking keeps its table for the whole date until staff free it', async () => {
+    it('a booking holds its table from its time for 3 hours, not the whole date (#6)', async () => {
       const table = await newTable();
       const other = await newTable();
       const date = dayFromToday(2);
@@ -559,19 +669,39 @@ describe('Reception (e2e)', () => {
         guest({ tableId: table.id, businessDate: date, time: '10:00' }),
       );
 
-      expect(
-        messageOf(
-          await book(
-            guest({ tableId: table.id, businessDate: date, time: '18:00' }),
-          ).expect(409),
-        ),
-      ).toBe(ALREADY_RESERVED_MESSAGE);
+      // Inside the first booking's 3 hours, either side of it: refused.
+      for (const time of ['12:59', '08:00']) {
+        expect(
+          messageOf(
+            await book(
+              guest({ tableId: table.id, businessDate: date, time }),
+            ).expect(409),
+          ),
+        ).toBe(ALREADY_RESERVED_MESSAGE);
+      }
+
+      // From the moment its 3 hours end, the same table is free again.
+      const later = await booked(
+        guest({ tableId: table.id, businessDate: date, time: '13:00' }),
+      );
 
       await booked(guest({ tableId: other.id, businessDate: date }));
       await booked(guest({ tableId: table.id, businessDate: dayFromToday(3) }));
+
+      // Moving the later booking into the first one's hold is refused too.
+      expect(
+        messageOf(
+          await request(server())
+            .patch(`/api/v1/staff/reservations/${later.id}`)
+            .set(auth(StaffRole.RECEPTION))
+            .send({ version: later.version, time: '11:00' })
+            .expect(409),
+        ),
+      ).toBe(ALREADY_RESERVED_MESSAGE);
+
       await command(first.id, 'cancel', first.version).expect(200);
       await booked(
-        guest({ tableId: table.id, businessDate: date, time: '18:00' }),
+        guest({ tableId: table.id, businessDate: date, time: '09:00' }),
       );
 
       expect(
@@ -582,7 +712,7 @@ describe('Reception (e2e)', () => {
             status: ReservationStatus.CONFIRMED,
           },
         }),
-      ).toBe(1);
+      ).toBe(2);
     });
 
     it('a retried booking replays the first under its Idempotency-Key', async () => {
@@ -744,7 +874,7 @@ describe('Reception (e2e)', () => {
       }
     });
 
-    it('refuses a Locked table, and a table with guests seated for today', async () => {
+    it('refuses a Locked table, and a table whose guests seated now are taken to stay into the booking', async () => {
       const locked = await newTable();
 
       await allocate(locked.id, {
@@ -762,13 +892,21 @@ describe('Reception (e2e)', () => {
         guest: 'Walk-in',
         party: 2,
       }).expect(201);
+
+      const soon = await soonToday();
+
       expect(
         messageOf(
           await book(
-            guest({ tableId: seated.id, businessDate: today(), time: '23:59' }),
+            guest({
+              tableId: seated.id,
+              businessDate: today(),
+              time: soon.time,
+            }),
           ).expect(409),
         ),
       ).toBe(GUESTS_SEATED_MESSAGE);
+      await soon.restore();
 
       // Seated now does not hold tomorrow.
       await booked(guest({ tableId: seated.id }));
@@ -887,7 +1025,12 @@ describe('Reception (e2e)', () => {
       ).toBe(CHECKIN_DATE_MESSAGE);
 
       const busy = await newTable();
-      const arrival = await insertBooking(busy.id, today(), 0);
+      // Booked for now, so its 3-hour hold (#6) covers a walk-in or lock.
+      const arrival = await insertBooking(
+        busy.id,
+        today(),
+        watMinutesOfDay(new Date()),
+      );
 
       await allocate(busy.id, {
         status: TableSessionStatus.LOCKED,
@@ -1194,10 +1337,32 @@ describe('Reception (e2e)', () => {
       ).toBe(ALREADY_ALLOCATED_MESSAGE);
     });
 
-    it('a table booked for today is checked in, not seated over', async () => {
+    it('a table booked for later is free for a walk-in until 3 hours before the booking (#6)', async () => {
+      const table = await newTable();
+      const now = watMinutesOfDay(new Date());
+      // More than 3 hours away: on today's date, or tomorrow's past midnight.
+      const away = now + 181;
+
+      await insertBooking(
+        table.id,
+        away < 1440 ? today() : dayFromToday(1),
+        away % 1440,
+      );
+      await allocate(table.id, {
+        status: TableSessionStatus.OCCUPIED,
+        guest: 'Lunch',
+        party: 2,
+      }).expect(201);
+    });
+
+    it('a table booked within 3 hours is checked in, not seated over', async () => {
       const table = await newTable();
 
-      await insertBooking(table.id, today(), 1380);
+      await insertBooking(
+        table.id,
+        today(),
+        Math.min(watMinutesOfDay(new Date()) + 60, 1439),
+      );
       expect(
         messageOf(
           await allocate(table.id, {
@@ -1306,6 +1471,115 @@ describe('Reception (e2e)', () => {
       expect(entry.changes).toEqual(
         expect.arrayContaining(['Status changed from Occupied to Available.']),
       );
+    });
+
+    it('a bill opened on a free table occupies it, and the table frees itself an hour after the bill is settled (#9)', async () => {
+      const table = await newTable();
+      const opened = await request(server())
+        .post('/api/v1/staff/orders')
+        .set(auth(StaffRole.WAITER))
+        .set('Idempotency-Key', randomUUID())
+        .send({ department: Department.RESTAURANT, tableId: table.id })
+        .expect(201);
+      const bill = opened.body as { id: string; number: string };
+
+      let row = (await floor()).find((t) => t.id === table.id)!;
+
+      expect(row.status).toBe('OCCUPIED');
+      expect(row.session).toMatchObject({
+        status: TableSessionStatus.OCCUPIED,
+        guest: `Bill ${bill.number}`,
+        party: 0,
+      });
+
+      const seatingId = row.session!.id;
+
+      // Seated two hours ago, so the settlements below come after it.
+      await prisma.tableSession.update({
+        where: { id: seatingId },
+        data: { since: new Date(Date.now() - 120 * 60_000) },
+      });
+
+      const settle = (minutesAgo: number) =>
+        prisma.order.update({
+          where: { id: bill.id },
+          data: {
+            status: OrderStatus.SETTLED,
+            settledAt: new Date(Date.now() - minutesAgo * 60_000),
+          },
+        });
+
+      // Settled half an hour ago: the guests may still be eating.
+      await settle(30);
+      row = (await floor()).find((t) => t.id === table.id)!;
+      expect(row.status).toBe('OCCUPIED');
+      expect(
+        messageOf(
+          await allocate(table.id, {
+            status: TableSessionStatus.OCCUPIED,
+            guest: 'Next party',
+            party: 2,
+          }).expect(409),
+        ),
+      ).toBe(ALREADY_ALLOCATED_MESSAGE);
+
+      // An hour after: free on the floor, and the next walk-in is seated.
+      await settle(61);
+      row = (await floor()).find((t) => t.id === table.id)!;
+      expect(row.status).toBe('AVAILABLE');
+      expect(row.session).toBeNull();
+      await allocate(table.id, {
+        status: TableSessionStatus.OCCUPIED,
+        guest: 'Next party',
+        party: 2,
+      }).expect(201);
+
+      const ended = await prisma.tableSession.findUniqueOrThrow({
+        where: { id: seatingId },
+      });
+      const settledAt = (
+        await prisma.order.findUniqueOrThrow({
+          where: { id: bill.id },
+        })
+      ).settledAt!;
+
+      expect(ended.fromBill).toBe(true);
+      expect(ended.closedById).toBeNull();
+      expect(ended.endedAt).toEqual(
+        new Date(settledAt.getTime() + 60 * 60_000),
+      );
+      expect((await history(table.ref)).map((e) => e.action)).toEqual(
+        expect.arrayContaining(['table.release', 'table.allocate']),
+      );
+    });
+
+    it('checking in booked guests at a table a waiter has already opened a bill on takes it over (#9)', async () => {
+      const table = await newTable();
+      const arrival = await insertBooking(
+        table.id,
+        today(),
+        watMinutesOfDay(new Date()),
+      );
+
+      await request(server())
+        .post('/api/v1/staff/orders')
+        .set(auth(StaffRole.WAITER))
+        .set('Idempotency-Key', randomUUID())
+        .send({ department: Department.RESTAURANT, tableId: table.id })
+        .expect(201);
+
+      const before = await prisma.tableSession.findFirstOrThrow({
+        where: { tableId: table.id, endedAt: null },
+      });
+      const checkedIn = await command(arrival.id, 'check-in', 0).expect(200);
+      const { session } = checkedIn.body as { session: Session };
+
+      expect(session).toMatchObject({
+        id: before.id,
+        guest: 'Direct Guest',
+        party: 2,
+        reservationId: arrival.id,
+      });
     });
 
     it('a release names its seating: a stale screen cannot free the guests seated after', async () => {

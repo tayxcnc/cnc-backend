@@ -10,6 +10,7 @@ import {
   OrderStatus,
   Prisma,
   ReservationStatus,
+  TableSessionStatus,
 } from '../../generated/cnc-client';
 import { AuditService, staffActor } from '../audit/audit.service';
 import type { StaffPrincipal } from '../auth/staff-principal';
@@ -22,6 +23,8 @@ import { watToday } from '../common/wat';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { claimVersion } from '../prisma/optimistic-version';
 import { drawNumber, SEQUENCES } from '../prisma/sequences';
+import { lockTables } from '../reception/reception-records';
+import { endDueSeating } from '../reception/table-release';
 import { docketItem, sameDocketItems, type DocketItem } from './docket-items';
 import { DocketsService } from './dockets.service';
 import {
@@ -208,6 +211,27 @@ export class OrdersService {
       throw new BadRequestException(TABLE_MESSAGE);
     }
 
+    // The founder's correction #9 of 2026-12-10: "A table locks once an
+    // order is added to it." A bill on a table with no open seating seats
+    // it, under the table's lock as every seating command takes it; a
+    // seating that has ended by itself is ended first. A Locked table or
+    // one already seated keeps its seating: the bill is never refused.
+    // The seating is written once the bill has its number, which names it
+    // when the bill names no guest; nobody counted the guests (party 0).
+    const seatAt = new Date();
+    let seatTable = false;
+
+    if (tableId !== null) {
+      await lockTables(tx, [tableId]);
+      await endDueSeating(tx, this.audit, tableId, seatAt);
+
+      seatTable =
+        (await tx.tableSession.findFirst({
+          where: { tableId, endedAt: null },
+          select: { id: true },
+        })) === null;
+    }
+
     const settings = await tx.settings.findUniqueOrThrow({
       where: { singleton: true },
       select: { vatBps: true, serviceBps: true },
@@ -238,6 +262,20 @@ export class OrdersService {
       },
       select: { id: true },
     });
+
+    if (tableId !== null && seatTable) {
+      await tx.tableSession.create({
+        data: {
+          tableId,
+          status: TableSessionStatus.OCCUPIED,
+          guest: request.guest || `Bill ${number}`,
+          party: 0,
+          since: seatAt,
+          openedById: actor.id,
+          fromBill: true,
+        },
+      });
+    }
 
     await this.audit.record(
       {

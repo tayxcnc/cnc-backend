@@ -95,7 +95,7 @@ Every entry below is a pointer, not a rule. Read the named section of
 | Branches, merges, PRs, commit identity, hooks, attribution | Git and workflow |
 | Local Postgres, the proxy port, secret handling, clean clones | Local environment |
 | What may be called verified | Verification |
-| The founder's corrections of 2026-12-10: overview money by role, the Awaiting Payment and Part Paid labels, the waste reasons | The founder's corrections of 2026-12-10 |
+| The founder's corrections of 2026-12-10: overview money by role, the Awaiting Payment and Part Paid labels, the waste reasons, the 3-hour booking hold and its reminders (#6), the bill-occupied table and its release an hour after settling (#9) | The founder's corrections of 2026-12-10 (and Reception for #6, #9) |
 
 **Isolation** is the one thing to internalise rather than look up: CNC and TAY
 share no data layer, no auth realm and no environment. CNC never reads a

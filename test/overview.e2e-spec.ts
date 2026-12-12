@@ -1005,7 +1005,10 @@ describe('Overview (e2e)', () => {
       locked: counts[slug][3],
     }));
 
-  const SERVICE = () => venues({ dining: [0, 1, 1, 1], lounge: [1, 0, 1, 0] });
+  // At noon in Jos, Diner OV3's 19:30 booking does not hold it yet, and
+  // Lounge OV1's checked-in booking has no seating left: a booking holds
+  // its table from its time for 3 hours, not the date (CNC #6).
+  const SERVICE = () => venues({ dining: [1, 1, 0, 1], lounge: [2, 0, 0, 0] });
   const OCCUPANCY = { occupied: 1, tables: 5 };
   const ARRIVALS = () => [
     {

@@ -14,7 +14,7 @@ import {
 import { seedData } from '../prisma/data-seed';
 import { CncTokenService } from '../src/auth/cnc-token.service';
 import { addDays, formatIsoDate } from '../src/common/calendar-date';
-import { watToday } from '../src/common/wat';
+import { watMinutesOfDay, watToday } from '../src/common/wat';
 import { CncPrismaService } from '../src/prisma/cnc-prisma.service';
 import { STALE_VERSION_MESSAGE } from '../src/prisma/optimistic-version';
 import {
@@ -443,8 +443,25 @@ describe('C4 races (e2e)', () => {
 
     it('a booking for today and a walk-in seated at the table at once: the table holds one of them', async () => {
       const tableId = tables[7];
+      // A booking holds 3 hours from its time (#6), so the two meet only
+      // when the booking is soon: two minutes from now, with today's hours
+      // opened all day (this suite's own database) so any hour works.
+      const today = await prisma.openingHoursDay.findUnique({
+        where: { dayOfWeek: watToday(new Date()).getUTCDay() },
+      });
+
+      await prisma.openingHoursDay.update({
+        where: { dayOfWeek: today!.dayOfWeek },
+        data: { isClosed: false, opensAtMinutes: 0, closesAtMinutes: 1440 },
+      });
+
+      const soon = Math.min(watMinutesOfDay(new Date()) + 2, 1439);
       const results = await Promise.all([
-        book(tableId, dayFromToday(0), '23:59'),
+        book(
+          tableId,
+          dayFromToday(0),
+          `${String(Math.floor(soon / 60)).padStart(2, '0')}:${String(soon % 60).padStart(2, '0')}`,
+        ),
         request(server())
           .post(`/api/v1/staff/tables/${tableId}/allocate`)
           .set(as('reception'))
@@ -470,6 +487,15 @@ describe('C4 races (e2e)', () => {
       });
 
       expect(bookings + seatings).toBe(1);
+
+      await prisma.openingHoursDay.update({
+        where: { dayOfWeek: today!.dayOfWeek },
+        data: {
+          isClosed: today!.isClosed,
+          opensAtMinutes: today!.opensAtMinutes,
+          closesAtMinutes: today!.closesAtMinutes,
+        },
+      });
     });
   });
 

@@ -11,15 +11,21 @@ import {
   bigPartyMessage,
 } from './reception-messages';
 import {
+  BOOKING_HOLD_MINUTES,
   type DayHours,
   arrivalProblem,
   bigPartyProblem,
   bookingStart,
+  bookingWindow,
   clockMinutes,
   clockText,
   floorStatus,
   guestPhone,
+  neighbourDates,
+  noShowReminderDue,
+  seatedWindow,
   tableRef,
+  windowsOverlap,
 } from './reservation-rules';
 
 const DATE = parseIsoDate('2026-10-22')!;
@@ -188,5 +194,80 @@ describe('floorStatus', () => {
     expect(status(TableSessionStatus.OCCUPIED, false, false)).toBe('AVAILABLE');
     expect(status(null, true, true)).toBe('RESERVED');
     expect(status(null, true, false)).toBe('AVAILABLE');
+  });
+});
+
+describe('the founder’s corrections #6 and #9 (2026-12-10)', () => {
+  /** 2026-10-22 at `hh:mm` in Jos (UTC+1). */
+  const at = (hh: number, mm = 0) =>
+    new Date(Date.UTC(2026, 9, 22, hh - 1, mm));
+
+  it('a booking holds its table from its time for 3 hours', () => {
+    expect(BOOKING_HOLD_MINUTES).toBe(180);
+    expect(bookingWindow(DATE, 19 * 60)).toEqual({
+      start: at(19),
+      end: at(22),
+    });
+  });
+
+  it('a 7pm booking does not meet lunch, and touching ends do not meet', () => {
+    const evening = bookingWindow(DATE, 19 * 60);
+
+    expect(windowsOverlap(bookingWindow(DATE, 12 * 60), evening)).toBe(false);
+    expect(windowsOverlap(bookingWindow(DATE, 16 * 60), evening)).toBe(false);
+    expect(windowsOverlap(bookingWindow(DATE, 16 * 60 + 1), evening)).toBe(
+      true,
+    );
+    expect(windowsOverlap(bookingWindow(DATE, 21 * 60 + 59), evening)).toBe(
+      true,
+    );
+    expect(windowsOverlap(bookingWindow(DATE, 22 * 60), evening)).toBe(false);
+  });
+
+  it('a late hold runs past midnight into the next date', () => {
+    const late = bookingWindow(DATE, 23 * 60);
+    const nextDay = parseIsoDate('2026-10-23')!;
+
+    expect(late.end).toEqual(new Date(Date.UTC(2026, 9, 23, 1)));
+    expect(windowsOverlap(late, bookingWindow(nextDay, 60))).toBe(true);
+    expect(neighbourDates(DATE).map((date) => date.toISOString())).toEqual([
+      '2026-10-21T00:00:00.000Z',
+      '2026-10-22T00:00:00.000Z',
+      '2026-10-23T00:00:00.000Z',
+    ]);
+  });
+
+  it('guests seated hold 3 hours from when they sat down, or until now if longer', () => {
+    expect(seatedWindow(at(12), at(13))).toEqual({
+      start: at(12),
+      end: at(15),
+    });
+    expect(seatedWindow(at(12), at(16))).toEqual({
+      start: at(12),
+      end: at(16),
+    });
+  });
+
+  it('the no-show reminder is due an hour after the booked time, not a minute before', () => {
+    expect(noShowReminderDue(DATE, 19 * 60, at(19, 59))).toBe(false);
+    expect(noShowReminderDue(DATE, 19 * 60, at(20))).toBe(true);
+  });
+
+  it('an open bill makes the table Occupied today (#9), never another date, and never over a lock', () => {
+    const status = (billOpen: boolean, isToday: boolean, booked = false) =>
+      floorStatus({ session: null, isToday, booked, billOpen });
+
+    expect(status(true, true)).toBe('OCCUPIED');
+    expect(status(true, true, true)).toBe('OCCUPIED');
+    expect(status(true, false)).toBe('AVAILABLE');
+    expect(status(false, true)).toBe('AVAILABLE');
+    expect(
+      floorStatus({
+        session: TableSessionStatus.LOCKED,
+        isToday: true,
+        booked: false,
+        billOpen: true,
+      }),
+    ).toBe('LOCKED');
   });
 });
