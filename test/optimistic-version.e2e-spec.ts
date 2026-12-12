@@ -65,7 +65,7 @@ describe('optimistic version (e2e)', () => {
     const stored = await prisma.stockItem.findUniqueOrThrow({
       where: { id: item.id },
     });
-    expect([stored.version, stored.minimum]).toEqual([1, 5]);
+    expect([stored.version, stored.minimum.toNumber()]).toEqual([1, 5]);
   });
 
   it('refuses a stale version with 409 and the fixed sentence, changing nothing', async () => {
@@ -87,7 +87,7 @@ describe('optimistic version (e2e)', () => {
     const stored = await prisma.stockItem.findUniqueOrThrow({
       where: { id: item.id },
     });
-    expect([stored.version, stored.minimum]).toEqual([1, 5]);
+    expect([stored.version, stored.minimum.toNumber()]).toEqual([1, 5]);
   });
 
   it('lets exactly one of two simultaneous writes on one version through', async () => {
@@ -112,7 +112,9 @@ describe('optimistic version (e2e)', () => {
       where: { id: item.id },
     });
     expect(stored.version).toBe(1);
-    expect(stored.minimum).toBe((winner.body as { minimum: number }).minimum);
+    expect(stored.minimum.toNumber()).toBe(
+      (winner.body as { minimum: number }).minimum,
+    );
   });
 
   it('answers a record that does not exist with 404 and the command’s sentence', async () => {

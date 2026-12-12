@@ -276,7 +276,10 @@ describe('seeds (e2e)', () => {
       expect(bar).toHaveLength(87);
 
       for (const item of bar) {
-        expect(item.stockItem).toMatchObject({
+        expect({
+          ...item.stockItem,
+          minimum: item.stockItem?.minimum.toNumber(),
+        }).toMatchObject({
           name: item.name,
           kind: 'BAR',
           unit: 'serving',

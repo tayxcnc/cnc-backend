@@ -25,6 +25,7 @@ import {
   MoneyControlService,
   OWN_RECORD_KINDS,
 } from '../money-control/money-control.service';
+import { roundQty, toQty } from '../common/stock-qty';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { claimVersion } from '../prisma/optimistic-version';
 import { drawNumber } from '../prisma/sequences';
@@ -131,7 +132,7 @@ function auditFields(
   return {
     location: row.location,
     item: itemName,
-    qty: row.qty,
+    qty: toQty(row.qty),
     reason: row.reason,
     note: row.note || null,
     valueKobo: row.valueKobo,
@@ -269,8 +270,8 @@ export class WasteService {
 
     if (item === null) throw new BadRequestException(CREATE_ITEM_MESSAGE);
 
-    // `qtyReasonProblem` has proved a whole quantity and a waste reason.
-    const qty = request.qty as number;
+    // `qtyReasonProblem` has proved a quantity above zero and a reason.
+    const qty = roundQty(request.qty as number);
     const reason = request.reason as WasteReason;
     const valueKobo = await stockValueAtKobo(tx, item, location, qty);
 
@@ -364,8 +365,8 @@ export class WasteService {
 
       if (problem !== null) throw new BadRequestException(problem);
 
-      // `qtyReasonProblem` has proved a whole quantity and a waste reason.
-      const qty = request.qty as number;
+      // `qtyReasonProblem` has proved a quantity above zero and a reason.
+      const qty = roundQty(request.qty as number);
       const reason = request.wasteReason as WasteReason;
       const valueKobo = await stockValueAtKobo(tx, item, location, qty);
 
@@ -397,7 +398,7 @@ export class WasteService {
         await this.ledger.move(tx, {
           stockItemId: current.stockItemId,
           location: current.location,
-          qty: current.qty,
+          qty: toQty(current.qty),
           type: StockMovementType.WASTE_CORRECTION_RETURN,
           ref: current.number,
           staffId: actor.id,
@@ -638,14 +639,16 @@ export class WasteService {
    */
   async decisionValueKobo(
     client: ValueReader,
-    entry: Pick<WasteRow, 'stockItemId' | 'location' | 'qty'>,
+    entry: Pick<WasteRow, 'stockItemId' | 'location'> & {
+      qty: WasteRow['qty'] | number;
+    },
   ): Promise<number> {
     const item = await client.stockItem.findUniqueOrThrow({
       where: { id: entry.stockItemId },
       select: ITEM_COLUMNS,
     });
 
-    return stockValueAtKobo(client, item, entry.location, entry.qty);
+    return stockValueAtKobo(client, item, entry.location, toQty(entry.qty));
   }
 
   /**
@@ -732,7 +735,7 @@ export class WasteService {
     await this.ledger.move(tx, {
       stockItemId: entry.stockItemId,
       location: entry.location,
-      qty: sign * entry.qty,
+      qty: sign * toQty(entry.qty),
       type,
       ref: entry.number,
       staffId: actor.id,
@@ -843,7 +846,7 @@ export class WasteService {
         measure:
           (row.location === StockLocation.STORE ? item?.pack : item?.unit) ??
           '',
-        qty: row.qty,
+        qty: toQty(row.qty),
         reason: row.reason,
         note: row.note,
         status: row.status,

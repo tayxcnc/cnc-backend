@@ -126,7 +126,8 @@ export class StockRequestsController {
   @ApiResponse({
     status: 400,
     description:
-      '"Choose Kitchen or Bar.", "Enter a whole quantity above zero.", ' +
+      '"Choose Kitchen or Bar.", "Enter a quantity above zero, with up to ' +
+      '3 decimal places.", ' +
       '"Select an item for this stock location.", or a missing ' +
       'Idempotency-Key.',
     type: ApiErrorResponse,
@@ -178,8 +179,8 @@ export class StockRequestsController {
   @ApiResponse({
     status: 400,
     description:
-      '"Enter a whole number of <pack>s within the remaining request.", or ' +
-      'a bad version.',
+      '"Enter a number of <pack>s above zero, within the remaining ' +
+      'request.", or a bad version.',
     type: ApiErrorResponse,
   })
   @ApiResponse(UNAUTHORISED)

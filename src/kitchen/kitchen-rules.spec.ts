@@ -128,7 +128,7 @@ describe('parseKitchenLines', () => {
       null,
       {},
       [{ stockItemId: 'a' }],
-      [{ stockItemId: 'a', qty: 1.5 }],
+      [{ stockItemId: 'a', qty: 1.2345 }],
       [{ stockItemId: 'a', qty: 0 }],
       [{ itemId: 'a', qty: 1 }],
     ]) {

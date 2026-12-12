@@ -17,7 +17,7 @@ import { addDays, formatIsoDate } from '../src/common/calendar-date';
 import {
   LINES_DUPLICATE_MESSAGE,
   LINES_EMPTY_MESSAGE,
-  LINES_QTY_MESSAGE,
+  STOCK_LINES_QTY_MESSAGE,
 } from '../src/common/command-lines';
 import { watToday } from '../src/common/wat';
 import { CrosscheckStatus } from '../src/kitchen/kitchen-crosscheck';
@@ -45,6 +45,7 @@ import {
   type IsolatedDatabase,
 } from './isolated-database';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { plainQtys } from './stock-rows';
 
 /**
  * The Kitchen (C4-6) through HTTP and against Postgres: kitchen entries
@@ -366,7 +367,7 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
         },
         select: { qty: true },
       })
-    )?.qty ?? 0;
+    )?.qty.toNumber() ?? 0;
 
   const crosscheck = async (query = ''): Promise<CrosscheckPage> =>
     (
@@ -433,7 +434,7 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
         select: { stockItemId: true, qty: true, type: true },
       });
       expect(movements).toHaveLength(2);
-      for (const movement of movements) {
+      for (const movement of plainQtys(movements)) {
         expect(movement).toMatchObject({
           qty: -2,
           type: StockMovementType.KITCHEN_ENTRY,
@@ -638,8 +639,8 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
           ],
           LINES_DUPLICATE_MESSAGE,
         ],
-        [[{ stockItemId: riceId, qty: 0 }], LINES_QTY_MESSAGE],
-        [[{ stockItemId: riceId, qty: 1.5 }], LINES_QTY_MESSAGE],
+        [[{ stockItemId: riceId, qty: 0 }], STOCK_LINES_QTY_MESSAGE],
+        [[{ stockItemId: riceId, qty: 1.0005 }], STOCK_LINES_QTY_MESSAGE],
         [[{ stockItemId: lagerStockId, qty: 1 }], KITCHEN_PORTION_MESSAGE],
         [[{ stockItemId: 'no-such-item', qty: 1 }], KITCHEN_PORTION_MESSAGE],
         [[{ qty: 1 }], KITCHEN_PORTION_MESSAGE],

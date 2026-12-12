@@ -46,6 +46,7 @@ import {
   type IsolatedDatabase,
 } from './isolated-database';
 import { chargeSuccessBody, postSignedWebhook } from './paystack-webhooks';
+import { plainQty, plainQtys } from './stock-rows';
 
 interface CreatedBody {
   reference: string;
@@ -235,7 +236,7 @@ describe('online orders on payment, and the payment sweeps (e2e)', () => {
           },
         },
       })
-    )?.qty ?? 0;
+    )?.qty.toNumber() ?? 0;
 
   describe('C7-3: the order a confirmed payment writes', () => {
     it('writes the order, lines, food docket, payment, online order, Bar sale and audit row in one go', async () => {
@@ -376,9 +377,11 @@ describe('online orders on payment, and the payment sweeps (e2e)', () => {
       // seeds no Bar stock), and the movement is WEB_SALE.
       expect(await barBalance()).toBe(barBefore - 3);
       expect(
-        await prisma.stockMovement.findFirstOrThrow({
-          where: { ref: order.number },
-        }),
+        plainQty(
+          await prisma.stockMovement.findFirstOrThrow({
+            where: { ref: order.number },
+          }),
+        ),
       ).toMatchObject({
         stockItemId: drinkStockId,
         location: StockLocation.BAR,
@@ -509,6 +512,70 @@ describe('online orders on payment, and the payment sweeps (e2e)', () => {
       expect(await prisma.docket.count({ where: { orderId: order!.id } })).toBe(
         0,
       );
+    });
+
+    it('sends a made drink to the kitchen with the food, and takes Bar stock for the bought drink only (correction #2)', async () => {
+      // This suite's database is its own, so a seeded drink can be made.
+      const cocktail = await prisma.menuItem.findFirstOrThrow({
+        where: {
+          active: true,
+          showOnline: true,
+          department: Department.BAR,
+          choiceOptions: { isEmpty: true },
+          priceKobo: { gt: 0 },
+          id: { not: drink.id },
+        },
+        orderBy: { slug: 'asc' },
+      });
+      await prisma.menuItem.update({
+        where: { id: cocktail.id },
+        data: { made: true },
+      });
+
+      try {
+        const body = await created(
+          checkoutBody({
+            lines: [
+              { dishId: food.slug, qty: 1 },
+              { dishId: cocktail.slug, qty: 2 },
+              { dishId: drink.slug, qty: 1 },
+            ],
+          }),
+        );
+        await webhook(
+          chargeSuccessBody(body.reference, body.sums.totalKobo),
+        ).expect(200);
+        await dispatcher.settled();
+
+        const { order } = await written(body.reference);
+        const [docket] = await prisma.docket.findMany({
+          where: { orderId: order!.id },
+        });
+        expect(
+          (docket.items as { menuItemId: string; qty: number }[])
+            .map(({ menuItemId, qty }) => [menuItemId, qty])
+            .sort(),
+        ).toEqual(
+          [
+            [food.id, 1],
+            [cocktail.id, 2],
+          ].sort(),
+        );
+
+        expect(
+          plainQtys(
+            await prisma.stockMovement.findMany({
+              where: { ref: order!.number },
+              select: { stockItemId: true, qty: true },
+            }),
+          ),
+        ).toEqual([{ stockItemId: drinkStockId, qty: -1 }]);
+      } finally {
+        await prisma.menuItem.update({
+          where: { id: cocktail.id },
+          data: { made: false },
+        });
+      }
     });
 
     it('writes pickup with no address and no fee, and a scheduled time on the docket', async () => {

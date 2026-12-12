@@ -5,6 +5,7 @@ import {
   WasteReason,
   WasteStatus,
 } from '../../generated/cnc-client';
+import { isStockQty } from '../common/stock-qty';
 import { INT4_MAX } from '../prisma/int4';
 import {
   BAR_WASTE_ONLY_MESSAGE,
@@ -73,24 +74,20 @@ export function isWasteReason(value: unknown): value is WasteReason {
 }
 
 /**
- * The demo's one check on a write-off's figure and reason: a whole
- * quantity above zero and one of the nine reasons, refused with `message`
- * (`waste.create` and `waste.edit` word it differently). A quantity that
- * would not fit an `Int` column fails the same check rather than reaching
- * Postgres as a 500. Null when both are good.
+ * The demo's one check on a write-off's figure and reason: a quantity
+ * above zero with up to three decimal places (the founder's correction #3
+ * of 2026-12-10) and one of the nine reasons, refused with `message`
+ * (`waste.create` and `waste.edit` word it differently). A quantity above
+ * `QTY_MAX` fails the same check. Null when both are good.
  */
 export function qtyReasonProblem(
   qty: unknown,
   reason: unknown,
   message: string,
 ): string | null {
-  const wholeQty =
-    typeof qty === 'number' &&
-    Number.isInteger(qty) &&
-    qty > 0 &&
-    qty <= INT4_MAX;
+  const goodQty = isStockQty(qty, { positive: true });
 
-  return wholeQty && isWasteReason(reason) ? null : message;
+  return goodQty && isWasteReason(reason) ? null : message;
 }
 
 /**

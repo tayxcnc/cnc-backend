@@ -23,7 +23,12 @@ export class KitchenLineRequest {
   @ApiProperty({ description: 'StockItem.id of a Kitchen item.' })
   stockItemId!: string;
 
-  @ApiProperty({ minimum: 1, example: 2 })
+  @ApiProperty({
+    description: 'Above zero, up to 3 decimal places.',
+    exclusiveMinimum: true,
+    minimum: 0,
+    example: 0.5,
+  })
   qty!: number;
 }
 
@@ -42,8 +47,9 @@ export class SaveKitchenEntryRequest {
     type: KitchenLineRequest,
     isArray: true,
     description:
-      'The portions used: Kitchen items, each once, in whole numbers above ' +
-      'zero. Empty only to clear an existing entry (a cancelled docket).',
+      'The portions used: Kitchen items, each once, above zero with up to ' +
+      '3 decimal places. Empty only to clear an existing entry (a ' +
+      'cancelled docket).',
   })
   @ValidLines({
     ...POSITIVE_STOCK_LINES,

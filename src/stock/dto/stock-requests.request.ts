@@ -13,7 +13,7 @@ import {
   StockRequestStatus,
 } from '../../../generated/cnc-client';
 import { REASON_MAX_LENGTH } from '../../common/admin-reason';
-import { Checked, requiredText, wholeNumber } from '../../common/checked';
+import { Checked, requiredText, stockQuantity } from '../../common/checked';
 import { PaginationQuery } from '../../common/dto/pagination.query';
 import { VersionedWriteDto } from '../../common/dto/versioned-write.dto';
 import { isSent } from '../../common/is-sent';
@@ -58,12 +58,14 @@ export class CreateStockRequestRequest {
 
   @ApiProperty({
     description:
-      'Whole packs ("Bought As") asked of the Store. The location receives ' +
-      'packs × the item’s "How Many in One" when they are issued.',
-    minimum: 1,
-    example: 2,
+      'Packs ("Bought As") asked of the Store, up to 3 decimal places. The ' +
+      'location receives packs × the item’s "How Many in One" when they ' +
+      'are issued.',
+    exclusiveMinimum: true,
+    minimum: 0,
+    example: 2.5,
   })
-  @Checked(wholeNumber(1, REQUEST_QTY_MESSAGE))
+  @Checked(stockQuantity(true, REQUEST_QTY_MESSAGE))
   qty!: number;
 
   @ApiPropertyOptional({
@@ -79,13 +81,15 @@ export class CreateStockRequestRequest {
 export class IssueStockRequestRequest extends VersionedWriteDto {
   @ApiProperty({
     description:
-      'Whole packs sent now, no more than the request still wants. The ' +
-      'Store loses the packs and the request’s location gains packs × How ' +
-      'Many in One. A bad figure is refused with "Enter a whole number of ' +
-      '<pack>s within the remaining request.", which names the item’s pack ' +
-      'and so is checked against the stored request, not here.',
-    minimum: 1,
-    example: 1,
+      'Packs sent now, up to 3 decimal places, no more than the request ' +
+      'still wants. The Store loses the packs and the request’s location ' +
+      'gains packs × How Many in One. A bad figure is refused with "Enter ' +
+      'a number of <pack>s above zero, within the remaining request.", ' +
+      'which names the item’s pack and so is checked against the stored ' +
+      'request, not here.',
+    exclusiveMinimum: true,
+    minimum: 0,
+    example: 0.5,
   })
   @Allow()
   qty!: unknown;

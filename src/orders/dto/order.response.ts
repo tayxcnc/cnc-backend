@@ -193,10 +193,20 @@ export class OrderResponse {
   editable!: boolean;
   @ApiProperty({
     description:
-      'A Restaurant bill whose lines differ from its latest docket: confirm ' +
-      'before taking payment.',
+      'An open till bill whose kitchen lines (food, and made drinks on a ' +
+      'Bar bill) differ from its latest docket: confirm before taking ' +
+      'payment.',
   })
   unsentChanges!: boolean;
+  @ApiProperty({
+    description:
+      'How many of the bill’s lines go on a kitchen docket: every ' +
+      'Restaurant line, and on a Bar bill the made drinks’ lines (the ' +
+      'founder’s correction #2 of 2026-12-10). A Bar bill shows its ' +
+      'docket button only when this is above zero or it has a docket.',
+    example: 1,
+  })
+  kitchenLines!: number;
   @ApiProperty({ description: 'Something has been paid already.' })
   partPaid!: boolean;
   @ApiProperty({ type: OrderLineResponse, isArray: true })

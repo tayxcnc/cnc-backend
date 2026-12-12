@@ -66,8 +66,14 @@ export const CONFIRM_OPEN_MESSAGE = 'Only open orders can be confirmed.';
 /** `order.confirm` with no lines (409). */
 export const CONFIRM_EMPTY_MESSAGE = 'Add items before confirming.';
 
-/** `order.confirm` on a Bar order (409). */
-export const BAR_NO_DOCKETS_MESSAGE = 'Bar orders do not use kitchen dockets.';
+/**
+ * `order.confirm` on a Bar bill with no made drink and no docket yet
+ * (409). Only a made drink goes to the kitchen from the Bar (the founder's
+ * correction #2 of 2026-12-10; was "Bar orders do not use kitchen
+ * dockets.").
+ */
+export const BAR_NO_DOCKETS_MESSAGE =
+  'Only made drinks go on a kitchen docket. This bill has none.';
 
 /**
  * A docket ref nobody printed (404): the Kitchen screen's lookup, the
@@ -89,11 +95,13 @@ export const PAYMENT_OPEN_MESSAGE = 'Only open orders can proceed to payment.';
 export const PAYMENT_EMPTY_MESSAGE = 'Add at least one item.';
 
 /**
- * `order.payment` on a Restaurant bill whose lines differ from its latest
- * docket (409): the kitchen must have what the guest pays for.
+ * `order.payment` on a bill whose kitchen lines (food, or a Bar bill's
+ * made drinks) differ from its latest docket (409): the kitchen must have
+ * what the guest pays for. "Food items" became "kitchen items" when made
+ * drinks joined the docket (the founder's correction #2 of 2026-12-10).
  */
 export const PAYMENT_CONFIRM_FIRST_MESSAGE =
-  'Confirm the latest food items and print the kitchen docket first.';
+  'Confirm the latest kitchen items and print the kitchen docket first.';
 
 /** `order.partPay` on a bill that is not awaiting payment (409). */
 export const PART_PAY_STAGE_MESSAGE =

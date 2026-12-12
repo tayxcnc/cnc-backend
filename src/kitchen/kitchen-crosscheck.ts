@@ -1,3 +1,4 @@
+import { roundQty } from '../common/stock-qty';
 import type { KitchenLine } from './kitchen-rules';
 
 /**
@@ -100,9 +101,13 @@ export function crosscheck(
       }
 
       for (const portion of rule) {
+        // Portions take decimals (the founder's correction #3), so the sum
+        // is rounded to three places before it is compared.
         expected.set(
           portion.stockItemId,
-          (expected.get(portion.stockItemId) ?? 0) + portion.qty * item.qty,
+          roundQty(
+            (expected.get(portion.stockItemId) ?? 0) + portion.qty * item.qty,
+          ),
         );
       }
     }

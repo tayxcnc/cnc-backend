@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ACCOUNT_GONE_MESSAGE } from '../auth/guards/cnc-staff.guard';
 import type { StaffPrincipal } from '../auth/staff-principal';
 import { formatIsoDate } from '../common/calendar-date';
+import { toQty } from '../common/stock-qty';
 import { watToday } from '../common/wat';
 import { PhotoStore } from '../images/photo-store.service';
 import { MENU_ORDER, MenuService, readMenuItems } from '../menu/menu.service';
@@ -173,10 +174,14 @@ export class ShellService {
         : [],
     }));
 
-    const { tables, kitchenMappings, ...rest } = read;
+    const { tables, kitchenMappings, stockItems, ...rest } = read;
 
     return {
       ...rest,
+      stockItems: stockItems.map((item) => ({
+        ...item,
+        minimum: toQty(item.minimum),
+      })),
       // In menu order, so the rules list as the dishes do.
       kitchenMappings: read.menu
         .filter((item) => kitchenMappings.has(item.id))

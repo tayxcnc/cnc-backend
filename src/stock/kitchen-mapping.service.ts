@@ -7,6 +7,7 @@ import {
   DEFAULT_PAGE_SIZE,
   type PaginationQuery,
 } from '../common/dto/pagination.query';
+import { decimalQty, toQty } from '../common/stock-qty';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import type {
   KitchenMappingLineResponse,
@@ -52,7 +53,7 @@ export async function readKitchenMappings(
     lines.push({
       stockItemId: row.stockItemId,
       stockItemName: names.get(row.stockItemId) ?? '',
-      qty: row.qty,
+      qty: toQty(row.qty),
     });
     byMenuItem.set(row.menuItemId, lines);
   }
@@ -114,7 +115,8 @@ export class KitchenMappingService {
   }
 
   /**
-   * `mapping.save`: replace a Restaurant dish's whole rule.
+   * `mapping.save`: replace a Restaurant dish's or a made drink's whole
+   * rule.
    *
    * The dish's row is locked first (`FOR UPDATE`), so two managers saving
    * the same dish's rule run one after the other and the second replaces
@@ -129,14 +131,25 @@ export class KitchenMappingService {
   ): Promise<KitchenMappingResponse> {
     return this.prisma.$transaction(async (tx) => {
       const [dish] = await tx.$queryRaw<
-        { id: string; slug: string; name: string; department: Department }[]
+        {
+          id: string;
+          slug: string;
+          name: string;
+          department: Department;
+          made: boolean;
+        }[]
       >`
-        SELECT "id", "slug", "name", "department"
+        SELECT "id", "slug", "name", "department", "made"
           FROM "MenuItem"
          WHERE "id" = ${menuItemId}
            FOR UPDATE`;
 
-      if (dish === undefined || dish.department !== Department.RESTAURANT) {
+      // A food item, or a made drink, whose ingredients the kitchen records
+      // against its docket (the founder's correction #2 of 2026-12-10).
+      if (
+        dish === undefined ||
+        (dish.department !== Department.RESTAURANT && !dish.made)
+      ) {
         throw new BadRequestException(MAPPING_FOOD_MESSAGE);
       }
 
@@ -161,7 +174,7 @@ export class KitchenMappingService {
         data: request.lines.map((line) => ({
           menuItemId: dish.id,
           stockItemId: line.stockItemId,
-          qty: line.qty,
+          qty: decimalQty(line.qty),
         })),
       });
 

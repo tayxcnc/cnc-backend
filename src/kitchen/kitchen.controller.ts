@@ -114,8 +114,9 @@ export class KitchenController {
     status: 400,
     description:
       '"Enter kitchen portions.", "Add at least one item.", "Combine ' +
-      'duplicate items into one quantity.", "Quantities must be whole ' +
-      'numbers above zero.", "Select a kitchen portion.", "Enter a valid ' +
+      'duplicate items into one quantity.", "Quantities must be above ' +
+      'zero, with up to 3 decimal places.", "Select a kitchen portion.", ' +
+      '"Enter a valid ' +
       'kitchen date.", "A kitchen entry cannot be dated in the future.", ' +
       '"Kitchen date is assigned by the system.", "Docket revision is ' +
       'assigned by the system.", "Restaurant order is assigned by the ' +

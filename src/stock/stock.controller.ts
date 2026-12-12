@@ -231,7 +231,8 @@ export class StockController {
     status: 400,
     description:
       '"Choose Kitchen or Bar.", "Select an item for this stock location.", ' +
-      '"Enter a whole number above zero.", or a missing Idempotency-Key.',
+      '"Enter a number above zero, with up to 3 decimal places.", or a ' +
+      'missing Idempotency-Key.',
     type: ApiErrorResponse,
   })
   @ApiResponse(UNAUTHORISED)
@@ -277,7 +278,8 @@ export class StockController {
     status: 400,
     description:
       '"Choose a stock location.", "Enter at least one counted figure.", ' +
-      '"Counted figures must be whole numbers of zero or more.", ' +
+      '"Counted figures must be zero or more, with up to 3 decimal ' +
+      'places.", ' +
       '"Combine duplicate items into one quantity.", "Choose an item for ' +
       'this location.", or a missing Idempotency-Key.',
     type: ApiErrorResponse,
@@ -325,8 +327,8 @@ export class StockController {
     operationId: 'staffStockAdjust',
     summary: 'Correct a balance (stock.adjust)',
     description:
-      'The Owner only, with a reason: add or remove a whole number at one ' +
-      'location. Takes an Idempotency-Key, so a retry does not correct ' +
+      'The Owner only, with a reason: add or remove a quantity (up to 3 ' +
+      'decimal places) at one location. Takes an Idempotency-Key, so a retry does not correct ' +
       'twice.',
   })
   @ApiResponse({ status: 201, type: StockAdjustResponse })
@@ -334,8 +336,9 @@ export class StockController {
     status: 400,
     description:
       '"Choose a stock location.", "Choose an item for this location.", ' +
-      '"Choose Add or Remove.", "Enter a whole number above zero.", "An ' +
-      'admin correction requires a reason.", or a missing Idempotency-Key.',
+      '"Choose Add or Remove.", "Enter a number above zero, with up to 3 ' +
+      'decimal places.", "An admin correction requires a reason.", or a ' +
+      'missing Idempotency-Key.',
     type: ApiErrorResponse,
   })
   @ApiResponse(UNAUTHORISED)

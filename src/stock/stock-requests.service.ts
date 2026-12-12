@@ -22,6 +22,7 @@ import {
   MoneyControlService,
   OWN_RECORD_KINDS,
 } from '../money-control/money-control.service';
+import { decimalQty, roundQty, toQty } from '../common/stock-qty';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { claimVersion } from '../prisma/optimistic-version';
 import { drawNumber } from '../prisma/sequences';
@@ -105,10 +106,10 @@ function toResponse(
     unit: item.unit,
     pack: item.pack,
     factor: item.factor,
-    qtyPacks: row.qtyPacks,
-    issuedPacks: row.issuedPacks,
+    qtyPacks: toQty(row.qtyPacks),
+    issuedPacks: toQty(row.issuedPacks),
     remainingPacks: isOpenRequest(row.status)
-      ? row.qtyPacks - row.issuedPacks
+      ? roundQty(toQty(row.qtyPacks) - toQty(row.issuedPacks))
       : 0,
     status: row.status,
     note: row.note,
@@ -252,7 +253,7 @@ export class StockRequestsService {
         number: await drawNumber(tx, 'stockRequest'),
         location,
         stockItemId: item.id,
-        qtyPacks: request.qty,
+        qtyPacks: decimalQty(request.qty),
         note: request.note ?? '',
         createdById: actor.id,
       },
@@ -267,7 +268,7 @@ export class StockRequestsService {
         after: {
           location,
           item: item.name,
-          qtyPacks: row.qtyPacks,
+          qtyPacks: toQty(row.qtyPacks),
           note: row.note || null,
         },
         ipAddress,
@@ -320,13 +321,17 @@ export class StockRequestsService {
         where: { id: current.stockItemId },
         select: ITEM_COLUMNS,
       });
-      const problem = issueProblem(request.qty, current, item);
+      const asked = {
+        qtyPacks: toQty(current.qtyPacks),
+        issuedPacks: toQty(current.issuedPacks),
+      };
+      const problem = issueProblem(request.qty, asked, item);
 
       if (problem !== null) throw new BadRequestException(problem);
 
-      // `issueProblem` has proved a whole number above zero.
-      const packs = request.qty as number;
-      const units = packs * item.factor;
+      // `issueProblem` has proved a quantity above zero, to 3 places.
+      const packs = roundQty(request.qty as number);
+      const units = roundQty(packs * item.factor);
       const location = current.location as keyof typeof ISSUE_TYPE;
 
       const storeQty = await this.ledger.move(tx, {
@@ -346,12 +351,12 @@ export class StockRequestsService {
         staffId: actor.id,
       });
 
-      const issuedPacks = current.issuedPacks + packs;
+      const issuedPacks = roundQty(asked.issuedPacks + packs);
       const updated = await tx.stockRequest.update({
         where: { id },
         data: {
-          issuedPacks,
-          status: statusAfterIssue(current.qtyPacks, issuedPacks),
+          issuedPacks: decimalQty(issuedPacks),
+          status: statusAfterIssue(asked.qtyPacks, issuedPacks),
         },
         select: REQUEST_COLUMNS,
       });
@@ -362,10 +367,10 @@ export class StockRequestsService {
           action: 'request.issue',
           ref: current.number,
           before: {
-            issuedPacks: current.issuedPacks,
+            issuedPacks: asked.issuedPacks,
             status: current.status,
           },
-          after: { issuedPacks: updated.issuedPacks, status: updated.status },
+          after: { issuedPacks, status: updated.status },
           ipAddress,
         },
         tx,

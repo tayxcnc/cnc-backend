@@ -20,6 +20,7 @@ import {
   DEFAULT_PAGE_SIZE,
 } from '../common/dto/pagination.query';
 import { watToday } from '../common/wat';
+import { goesOnDocket, madeDrinkIds } from '../menu/made-drinks';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { claimVersion } from '../prisma/optimistic-version';
 import { drawNumber, SEQUENCES } from '../prisma/sequences';
@@ -426,9 +427,12 @@ export class OrdersService {
   }
 
   /**
-   * `order.confirm`: send a Restaurant bill to the kitchen (plan §7.1 step
-   * 3). Writes docket revision n+1 (`KOT-<number>`) holding the full list
-   * of lines and the order notes, dated with the order's business date, so
+   * `order.confirm`: send a bill's kitchen lines to the kitchen (plan §7.1
+   * step 3): a Restaurant bill's every line, a Bar bill's made drinks (the
+   * founder's correction #2 of 2026-12-10; a Bar bill with none and no
+   * docket is refused). Writes docket revision n+1 (`KOT-<number>`) holding
+   * the full list of those lines and the order notes, dated with the
+   * order's business date, so
    * a carried order confirms its frozen items after midnight under its own
    * day. When nothing changed since the latest docket, that docket is
    * returned to print again and no revision is written. Nothing moves
@@ -453,12 +457,14 @@ export class OrdersService {
         throw new ConflictException(CONFIRM_EMPTY_MESSAGE);
       }
 
-      if (order.department !== Department.RESTAURANT) {
+      // Every Restaurant line goes on the docket; on a Bar bill, only the
+      // made drinks' lines (the founder's correction #2 of 2026-12-10).
+      const items: DocketItem[] = await this.docketItems(tx, lines);
+      const latest = await this.dockets.latestForOrder(tx, id, order.number);
+
+      if (items.length === 0 && latest === null) {
         throw new ConflictException(BAR_NO_DOCKETS_MESSAGE);
       }
-
-      const items: DocketItem[] = lines.map(docketItem);
-      const latest = await this.dockets.latestForOrder(tx, id, order.number);
 
       if (
         latest !== null &&
@@ -644,6 +650,23 @@ export class OrdersService {
     });
   }
 
+  /**
+   * The docket's items for a bill's lines: every Restaurant line, and on a
+   * Bar bill the made drinks' lines (the founder's correction #2 of
+   * 2026-12-10). A Bar bill of bought drinks alone has none.
+   */
+  async docketItems(
+    client: Reader,
+    lines: readonly LineRow[],
+  ): Promise<DocketItem[]> {
+    const made = await madeDrinkIds(
+      client,
+      lines.map((line) => line.menuItemId),
+    );
+
+    return lines.filter((line) => goesOnDocket(line, made)).map(docketItem);
+  }
+
   /** Money received against one bill, reversed payments excluded (`paidSoFar`). */
   async paidSoFar(client: Reader, orderId: string): Promise<number> {
     const sum = await client.payment.aggregate({
@@ -762,6 +785,7 @@ export class OrdersService {
       client,
       order.tableId,
     );
+    const kitchenItems = await this.docketItems(client, lines);
 
     const totals = orderTotals({ ...order, lines });
     const paidKobo = payments
@@ -802,9 +826,9 @@ export class OrdersService {
       editable: isEditable(order, today),
       unsentChanges:
         order.status === OrderStatus.OPEN &&
-        order.department === Department.RESTAURANT &&
         order.channel === OrderChannel.POS &&
-        !sameDocketItems(lines.map(docketItem), latestDocket?.items ?? []),
+        !sameDocketItems(kitchenItems, latestDocket?.items ?? []),
+      kitchenLines: kitchenItems.length,
       partPaid: paidKobo > 0,
       lines: lines.map((line) => ({
         id: line.id,

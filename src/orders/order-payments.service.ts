@@ -25,12 +25,13 @@ import {
 } from '../money-control/money-control.service';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { drawNumber } from '../prisma/sequences';
+import { madeDrinkIds, movesBarStock } from '../menu/made-drinks';
 import { StockLedgerService } from '../stock/stock-ledger.service';
 import {
   insufficientStockMessage,
   STOCK_ITEM_NOT_FOUND_MESSAGE,
 } from '../stock/stock-messages';
-import { docketItem, sameDocketItems } from './docket-items';
+import { sameDocketItems } from './docket-items';
 import { DocketsService } from './dockets.service';
 import type {
   DiscountOrderRequest,
@@ -129,12 +130,14 @@ export class OrderPaymentsService {
         throw new ConflictException(PAYMENT_EMPTY_MESSAGE);
       }
 
-      if (order.department === Department.RESTAURANT) {
-        const latest = await this.dockets.latestForOrder(tx, id, order.number);
+      // The kitchen's lines must be on the latest docket first: every
+      // Restaurant line, and a Bar bill's made drinks (the founder's
+      // correction #2). A Bar bill of bought drinks alone has none.
+      const latest = await this.dockets.latestForOrder(tx, id, order.number);
+      const kitchenItems = await this.orders.docketItems(tx, lines);
 
-        if (!sameDocketItems(lines.map(docketItem), latest?.items ?? [])) {
-          throw new ConflictException(PAYMENT_CONFIRM_FIRST_MESSAGE);
-        }
+      if (!sameDocketItems(kitchenItems, latest?.items ?? [])) {
+        throw new ConflictException(PAYMENT_CONFIRM_FIRST_MESSAGE);
       }
 
       await this.orders.assertCoversPaid(tx, order, lines);
@@ -393,8 +396,9 @@ export class OrderPaymentsService {
         throw new ConflictException(CANCEL_PART_PAID_MESSAGE);
       }
 
-      const sendsDocket =
-        order.department === Department.RESTAURANT && order.revision > 0;
+      // A bill that has been to the kitchen (a Restaurant bill, or a Bar
+      // bill with made drinks) sends the kitchen a cancellation docket.
+      const sendsDocket = order.revision > 0;
       const revision = sendsDocket ? order.revision + 1 : order.revision;
       const docket = sendsDocket
         ? await this.dockets.write(tx, {
@@ -667,7 +671,14 @@ export class OrderPaymentsService {
     order: OrderRow,
     direction: BarStockDirection,
   ): Promise<void> {
-    const lines = await this.orders.lines(tx, order.id);
+    // A made drink takes nothing from the Bar (the founder's correction
+    // #2): the kitchen records its ingredients against the docket.
+    const billLines = await this.orders.lines(tx, order.id);
+    const made = await madeDrinkIds(
+      tx,
+      billLines.map((line) => line.menuItemId),
+    );
+    const lines = billLines.filter((line) => movesBarStock(line, made));
     const qtyByDish = new Map<string, number>();
 
     for (const line of lines) {

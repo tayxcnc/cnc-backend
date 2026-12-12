@@ -20,7 +20,8 @@ export class SaveKitchenMappingRequest {
     type: KitchenMappingLineRequest,
     isArray: true,
     description:
-      'At least one Kitchen item, each once, in whole portions above zero.',
+      'At least one Kitchen item, each once, above zero with up to 3 ' +
+      'decimal places.',
   })
   @ValidLines({ ...POSITIVE_STOCK_LINES, idMessage: MAPPING_PORTION_MESSAGE })
   lines!: KitchenMappingLineRequest[];

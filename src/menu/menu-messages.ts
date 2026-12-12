@@ -19,6 +19,13 @@ export const MENU_CATEGORY_MESSAGE =
 export const MENU_ITEM_NOT_FOUND_MESSAGE = 'Menu item not found.';
 
 /**
+ * `menu.save` marking a Restaurant item as made (400): only a drink is
+ * marked made; food goes on the docket already (the founder's correction
+ * #2 of 2026-12-10).
+ */
+export const MADE_DRINK_ONLY_MESSAGE = 'Only a drink can be marked as made.';
+
+/**
  * A new Bar item whose paired stock item would take a name another stock
  * item already holds, ignoring case (409). The demo's `stockitem.create`
  * sentence: it is the same clash, so it lives with the stock sentences.

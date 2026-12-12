@@ -17,6 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { formatIsoDate } from '../common/calendar-date';
 import { deliveryAddressText } from '../common/delivery-address';
 import { watToday } from '../common/wat';
+import { madeDrinkIds, movesBarStock } from '../menu/made-drinks';
 import { CustomerService } from '../customers/customer.service';
 import { parseCheckoutLines } from '../ordering/cart-pricing';
 import { DocketsService } from '../orders/dockets.service';
@@ -125,7 +126,11 @@ export class OnlineOrderPlacementService {
     const onlineNumber = await drawNumber(tx, 'onlineOrder');
     const paymentNumber = await drawNumber(tx, 'payment');
 
-    const food = webDocketItems(lines);
+    const made = await madeDrinkIds(
+      tx,
+      lines.map((line) => line.menuItemId),
+    );
+    const food = webDocketItems(lines, made);
 
     const order = await tx.order.create({
       data: {
@@ -222,7 +227,7 @@ export class OnlineOrderPlacementService {
       select: { id: true },
     });
 
-    await this.moveBarStock(tx, lines, orderNumber);
+    await this.moveBarStock(tx, lines, orderNumber, made);
 
     await this.audit.record(
       {
@@ -330,20 +335,18 @@ export class OnlineOrderPlacementService {
   /**
    * The drinks leave the Bar (`WEB_SALE`, the order number as the ref), one
    * movement per paired stock item in id order, below zero if need be. A
-   * drink with no paired stock item moves nothing and is logged.
+   * drink with no paired stock item moves nothing and is logged. A made
+   * drink takes nothing from the Bar (the founder's correction #2): the
+   * kitchen records its ingredients against the docket.
    */
   private async moveBarStock(
     tx: Tx,
     lines: ReturnType<typeof parseCheckoutLines>,
     orderNumber: string,
+    made: ReadonlySet<string>,
   ): Promise<void> {
-    const drinkIds = [
-      ...new Set(
-        lines
-          .filter((line) => line.department === Department.BAR)
-          .map((line) => line.menuItemId),
-      ),
-    ];
+    const bought = lines.filter((line) => movesBarStock(line, made));
+    const drinkIds = [...new Set(bought.map((line) => line.menuItemId))];
 
     if (drinkIds.length === 0) return;
 
@@ -352,7 +355,7 @@ export class OnlineOrderPlacementService {
       select: { id: true, menuItemId: true },
     });
     const plan = webSalePlan(
-      lines,
+      bought,
       new Map(
         paired.flatMap((item) =>
           item.menuItemId === null ? [] : [[item.menuItemId, item.id]],

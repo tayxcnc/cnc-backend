@@ -626,6 +626,13 @@ model StaffCategory {
 ///
 /// A Bar item has exactly one paired Bar StockItem (`stockItem`), created in
 /// the same transaction as the item (plan §5.4, Menu & Prices).
+///
+/// `made` marks a drink the kitchen makes (a juice, an Affogato), the
+/// founder's correction #2 of 2026-12-10. It stays a Bar sale, but its lines
+/// go on a kitchen docket like food, the kitchen records the ingredients it
+/// used from Kitchen stock against that docket, and its paired Bar stock item
+/// never moves and is left out of the Bar's stock reads. A CHECK allows it on
+/// Bar items only.
 model MenuItem {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -642,6 +649,7 @@ model MenuItem {
   /// Never negative (a CHECK in the migration).
   priceKobo       Int
   signature       Boolean    @default(false)
+  made            Boolean    @default(false)
   active          Boolean    @default(true)
   showOnline      Boolean    @default(true)
   photo           String?
@@ -911,7 +919,7 @@ model StockItem {
   unit       String
   pack       String
   factor     Int
-  minimum    Int
+  minimum    Decimal   @db.Decimal(14, 3)
   menuItemId String?   @unique
   active     Boolean   @default(true)
 
@@ -954,7 +962,7 @@ model StockBalance {
 
   stockItemId String
   location    StockLocation
-  qty         Int           @default(0)
+  qty         Decimal       @default(0) @db.Decimal(14, 3)
 
   stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Restrict)
 
@@ -982,7 +990,7 @@ model StockMovement {
 
   stockItemId String
   location    StockLocation
-  qty         Int
+  qty         Decimal           @db.Decimal(14, 3)
   type        StockMovementType
   ref         String
   staffId     String?
@@ -1011,7 +1019,7 @@ model KitchenMapping {
 
   menuItemId  String
   stockItemId String
-  qty         Int
+  qty         Decimal @db.Decimal(14, 3)
 
   menuItem  MenuItem  @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
   stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Restrict)
@@ -1050,8 +1058,8 @@ model StockRequest {
   number       String             @unique
   location     StockLocation
   stockItemId  String
-  qtyPacks     Int
-  issuedPacks  Int                @default(0)
+  qtyPacks     Decimal            @db.Decimal(14, 3)
+  issuedPacks  Decimal            @default(0) @db.Decimal(14, 3)
   status       StockRequestStatus @default(PENDING)
   note         String             @default("")
   rejectReason String?
@@ -1152,9 +1160,9 @@ model PurchaseLine {
   position      Int
   stockItemId   String
   vendorId      String
-  qtyPacks      Int
+  qtyPacks      Decimal @db.Decimal(14, 3)
   costKobo      Int
-  receivedPacks Int    @default(0)
+  receivedPacks Decimal @default(0) @db.Decimal(14, 3)
 
   purchase  Purchase  @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
   stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Restrict)
@@ -1183,7 +1191,7 @@ model WasteEntry {
   number      String        @unique
   location    StockLocation
   stockItemId String
-  qty         Int
+  qty         Decimal       @db.Decimal(14, 3)
   reason      WasteReason
   note        String        @default("")
   status      WasteStatus   @default(PENDING)

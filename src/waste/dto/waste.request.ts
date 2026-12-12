@@ -35,8 +35,8 @@ import { WASTE_VIEWS, type WasteView } from '../waste-rules';
  *
  * The item, the quantity and the waste reason are admitted here
  * (`@Allow()`) and judged in the service, in the demo's order, because the
- * demo's sentences each cover two fields ("Enter a whole quantity and a
- * waste reason.", "Choose an item for this stock location."): checked here,
+ * demo's sentences each cover two fields ("Enter a quantity above zero and
+ * a waste reason.", "Choose an item for this stock location."): checked here,
  * a request wrong in both fields would answer the sentence twice.
  */
 
@@ -65,10 +65,11 @@ export class CreateWasteRequest {
   @ApiProperty({
     type: Number,
     description:
-      'Whole packs at the Store, whole units (portions, servings) at the ' +
-      'Kitchen and the Bar, above zero.',
-    minimum: 1,
-    example: 2,
+      'Packs at the Store, units (portions, servings, kg) at the Kitchen ' +
+      'and the Bar, above zero, up to 3 decimal places.',
+    exclusiveMinimum: true,
+    minimum: 0,
+    example: 1.5,
   })
   @Allow()
   qty!: unknown;
@@ -77,8 +78,8 @@ export class CreateWasteRequest {
     enum: WasteReason,
     enumName: 'WasteReason',
     description:
-      'Checked with the quantity, in one sentence: "Enter a whole quantity ' +
-      'and a waste reason."',
+      'Checked with the quantity, in one sentence: "Enter a quantity above ' +
+      'zero and a waste reason."',
   })
   @Allow()
   reason!: unknown;
@@ -118,7 +119,7 @@ export class EditWasteRequest extends VersionedWriteDto {
     description:
       'The waste reason (the demo’s `wasteReason`: `reason` is the ' +
       'correction’s). Checked with the quantity, in one sentence: "Enter a ' +
-      'whole quantity and waste reason."',
+      'quantity above zero and waste reason."',
   })
   @Allow()
   wasteReason!: unknown;
