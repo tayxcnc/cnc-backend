@@ -81,6 +81,7 @@ Every entry below is a pointer, not a rule. Read the named section of
 | Web push: the `PushMessage` queue and its savepoint, the catalogue, the free-text (privacy) rule and branded inputs, D1 to D14, the push-service host allowlist, the staff window, the push sweep, `CNC_VAPID_*` | Web push (and Configuration for `CNC_VAPID_*`) |
 | The allowlist, rejection, credentials, methods, headers | CORS |
 | Region, service accounts, WIF, `--set-secrets`, placeholders | Infrastructure |
+| The live service deploys from `main` (since 2026-12-12); `develop` deploys nothing | Infrastructure |
 | Photos, `PhotoStore`, the media bucket and its test fake | Infrastructure |
 | Staff accounts: R2, session revocation, first passwords, QR reissue | Auth |
 | Staff ID cards and the QR payload; the sweep routes and the tokens sweep | Auth |

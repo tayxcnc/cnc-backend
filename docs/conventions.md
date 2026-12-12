@@ -422,7 +422,9 @@ They are here so the first card that builds it starts from the rule.
   production that is data loss. `npm run db:migrate` is `migrate dev`.
 - **Staging and production are migrated with `migrate deploy`, run by hand
   through the Cloud SQL proxy, before the merge that needs the migration, on
-  the founder's go-ahead** (plan §12.3, §15). Never from CI, never from the
+  the founder's go-ahead** (plan §12.3, §15). For the live service that
+  merge is the `develop` → `main` release (since 2026-12-12; see
+  *Infrastructure*). Never from CI, never from the
   deploy workflow, never from the container: a deploy that migrates on its
   way past gives no one the chance to read the plan, and Cloud Run starts
   several instances at once, so an automatic migration races itself. Before
@@ -4261,12 +4263,20 @@ digests instead: a push at midnight would wake people).
   policy forbids creating them) and never `credentials_json` in a workflow.
   CNC gets one new `workloadIdentityUser` binding on its deployer, on the
   existing pool and provider, **for the subject
-  `repo:tayxcnc@312678855/cnc-backend@1415513595:ref:refs/heads/develop`
-  only**, not the whole repository. Only a push to `develop` deploys staging,
+  `repo:tayxcnc@312678855/cnc-backend@1415513595:ref:refs/heads/main`
+  only**, not the whole repository. Only a push to `main` deploys staging,
   so a workflow on any other branch, including one a pull request adds,
   cannot impersonate the deployer. The deploy job must therefore never gain
   an `environment:` key: that changes the token's subject to
   `…:environment:<name>` and the binding stops matching.
+- **The live service deploys from `main`, not `develop` (founder's
+  decision, 2026-12-12).** tayxcnc-cnc-staging is the service customers
+  use, so `main` is the production branch and `develop` is for
+  integration and testing only; nothing deploys from it. A release is the
+  `develop` → `main` merge, and a migration it needs is applied before
+  that merge. The switch needed the deployer's binding moved from the
+  `refs/heads/develop` subject to `refs/heads/main` **before** the first
+  release after it, or that release's deploy is refused at the auth step.
 - **This repository issues GitHub's immutable OIDC subject**, with the owner
   and repository ids after `@` (`gh api
   repos/tayxcnc/cnc-backend/actions/oidc/customization/sub` shows
