@@ -48,6 +48,16 @@ export const ASSIGNEE_MESSAGE =
  */
 export const TASK_NOT_FOUND_MESSAGE = 'Task not found.';
 
+/**
+ * A completion photo attached by anyone but the task's assignee or a
+ * manager (403). New with the founder's fixes of 2026-12-18.
+ */
+export const TASK_PHOTO_ASSIGNEE_MESSAGE =
+  'Only the assigned staff member or a manager can add a photo to this task.';
+
+/** A task's photo asked for when it has none (404). New. */
+export const TASK_NO_PHOTO_MESSAGE = 'This task has no photo.';
+
 /** A tasks filter naming an unknown status (400). New. */
 export const TASK_STATUS_FILTER_MESSAGE = 'Choose a task status.';
 

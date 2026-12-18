@@ -1585,6 +1585,12 @@ model Task {
   maintenanceId String?
   automatic     Boolean    @default(false)
 
+  /// The completion photo (the founder's fixes of 2026-12-18): a `gs://`
+  /// URI in the media bucket, attached by the assignee or a manager, and
+  /// when. Both set or both null (a CHECK). A later photo replaces it.
+  completionPhotoUrl String?
+  completionPhotoAt  DateTime?
+
   version Int @default(0)
 
   assignedTo  Staff              @relation("TaskAssignedTo", fields: [assignedToId], references: [id], onDelete: Restrict)

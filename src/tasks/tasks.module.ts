@@ -2,6 +2,7 @@ import { Module, type OnModuleInit } from '@nestjs/common';
 import { AuditRefAccess } from '../audit/audit-ref-access';
 import { AuditModule } from '../audit/audit.module';
 import { CncAuthModule } from '../auth/cnc-auth.module';
+import { ImagesModule } from '../images/images.module';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { PushModule } from '../push/push.module';
 import { taskRefReader } from './task-audit-reader';
@@ -19,7 +20,7 @@ import { TasksService } from './tasks.service';
  * plan §4.8 lets a person read for the tasks they see.
  */
 @Module({
-  imports: [CncAuthModule, AuditModule, PushModule],
+  imports: [CncAuthModule, AuditModule, PushModule, ImagesModule],
   controllers: [TasksController],
   providers: [TasksService],
 })

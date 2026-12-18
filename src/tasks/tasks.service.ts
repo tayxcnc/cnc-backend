@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { Prisma, TaskStatus, TaskType } from '../../generated/cnc-client';
 import { isResolved } from '../assets/maintenance-rules';
@@ -13,6 +14,8 @@ import {
   DEFAULT_PAGE_SIZE,
 } from '../common/dto/pagination.query';
 import { sentId } from '../common/sent-id';
+import { PhotoStore, type StoredPhoto } from '../images/photo-store.service';
+import type { UploadedImageFile } from '../images/uploaded-image';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { claimVersion } from '../prisma/optimistic-version';
 import { drawNumber } from '../prisma/sequences';
@@ -29,7 +32,9 @@ import {
   OPEN_MAINTENANCE_MESSAGE,
   OPEN_PURCHASE_MESSAGE,
   RAISE_TO_MESSAGE,
+  TASK_NO_PHOTO_MESSAGE,
   TASK_NOT_FOUND_MESSAGE,
+  TASK_PHOTO_ASSIGNEE_MESSAGE,
 } from './task-messages';
 import { queueTaskAssigned } from './task-push';
 import {
@@ -64,6 +69,7 @@ const TASK_COLUMNS = {
   purchaseId: true,
   maintenanceId: true,
   createdAt: true,
+  completionPhotoAt: true,
   version: true,
 } satisfies Prisma.TaskSelect;
 
@@ -111,6 +117,7 @@ export class TasksService {
     private readonly prisma: CncPrismaService,
     private readonly audit: AuditService,
     private readonly push: PushQueueService,
+    private readonly photos: PhotoStore,
   ) {}
 
   /**
@@ -406,6 +413,121 @@ export class TasksService {
     return assignee.id;
   }
 
+  /**
+   * `task.photo`: attach the completion photo (the founder's fixes of
+   * 2026-12-18, as in TAY). The person doing the work attaches it: the
+   * assignee, or a manager. Any status, so it can be sent just before the
+   * task is marked Done or just after. A later photo replaces the earlier
+   * one, whose object is then removed; each is an audit row.
+   *
+   * The bytes are judged as every upload's are, and stored fitted inside
+   * 1600 pixels at their own shape, metadata (a phone photo's location)
+   * removed. The object is written before the transaction, as every photo
+   * is (`PhotoStore`), and removed again if the transaction fails.
+   *
+   * Not a versioned write (A8 does not list it): the photo is replaced
+   * whole and changes nothing a task save reads, so it neither claims nor
+   * moves the task's `version`, and the screen's next save is not stale.
+   * The row is locked while the old URI is read and the new one written,
+   * so two uploads at once leave one photo and remove the other.
+   */
+  async attachPhoto(
+    actor: StaffPrincipal,
+    id: string,
+    file: UploadedImageFile | undefined,
+    ipAddress: string,
+  ): Promise<TaskResponse> {
+    await this.assertMayAttach(this.prisma, actor, id);
+
+    const gsUri = await this.photos.store('task', id, file);
+    let result: { answer: TaskResponse; replaced: string | null };
+
+    try {
+      result = await this.prisma.$transaction(async (tx) => {
+        const [locked] = await tx.$queryRaw<
+          { completionPhotoUrl: string | null }[]
+        >`
+          SELECT "completionPhotoUrl" FROM "Task" WHERE "id" = ${id} FOR UPDATE`;
+
+        if (locked === undefined) {
+          throw new NotFoundException(TASK_NOT_FOUND_MESSAGE);
+        }
+
+        await this.assertMayAttach(tx, actor, id);
+
+        const row = await tx.task.update({
+          where: { id },
+          data: { completionPhotoUrl: gsUri, completionPhotoAt: new Date() },
+          select: TASK_COLUMNS,
+        });
+
+        await this.audit.record(
+          {
+            actor: staffActor(actor),
+            action: 'task.photo',
+            ref: row.number,
+            before: { hasPhoto: locked.completionPhotoUrl !== null },
+            after: { hasPhoto: true },
+            ipAddress,
+          },
+          tx,
+        );
+
+        return {
+          answer: await this.answer(tx, row),
+          replaced: locked.completionPhotoUrl,
+        };
+      });
+    } catch (error) {
+      await this.photos.removeQuietly(gsUri);
+      throw error;
+    }
+
+    if (result.replaced !== gsUri) {
+      await this.photos.removeQuietly(result.replaced);
+    }
+
+    return result.answer;
+  }
+
+  /**
+   * A task's completion photo as bytes, for whoever sees the task
+   * (`visibleTasks`: its assignee, its raiser, a manager); 404 for anyone
+   * else, as for a task that does not exist, and when there is no photo.
+   */
+  async readPhoto(actor: StaffPrincipal, id: string): Promise<StoredPhoto> {
+    const task = await this.prisma.task.findFirst({
+      where: { AND: [{ id }, visibleTasks(actor)] },
+      select: { completionPhotoUrl: true },
+    });
+
+    if (task === null) throw new NotFoundException(TASK_NOT_FOUND_MESSAGE);
+
+    const stored = await this.photos.read(task.completionPhotoUrl);
+
+    if (stored === null) throw new NotFoundException(TASK_NO_PHOTO_MESSAGE);
+
+    return stored;
+  }
+
+  /** 404 for no task, 403 for anyone but its assignee or a manager. */
+  private async assertMayAttach(
+    client: Pick<Tx, 'task'>,
+    actor: StaffPrincipal,
+    id: string,
+  ): Promise<void> {
+    const task = await client.task.findUnique({
+      where: { id },
+      select: { assignedToId: true },
+    });
+
+    if (task === null) throw new NotFoundException(TASK_NOT_FOUND_MESSAGE);
+
+    if (task.assignedToId !== actor.id && !isManager(actor.role)) {
+      throw new ForbiddenException(TASK_PHOTO_ASSIGNEE_MESSAGE);
+    }
+  }
+
   private async answer(tx: Tx, row: TaskRow): Promise<TaskResponse> {
     const [answer] = await this.answerMany(tx, [row]);
 
@@ -495,6 +617,7 @@ export class TasksService {
           ? null
           : (repairNumber.get(row.maintenanceId) ?? null),
       createdAt: row.createdAt.toISOString(),
+      completionPhotoAt: row.completionPhotoAt?.toISOString() ?? null,
       history: history
         .filter((step) => step.taskId === row.id)
         .map((step) => ({

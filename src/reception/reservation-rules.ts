@@ -137,6 +137,19 @@ export function seatedWindow(since: Date, now: Date): HoldWindow {
   };
 }
 
+/**
+ * The instant `now` as a hold: what a walk-in, today's floor and the
+ * website without a time are checked against (the founder's fixes of
+ * 2026-12-18). A booking locks its table from its time for
+ * `BOOKING_HOLD_MINUTES`; before its time the table is free for walk-ins,
+ * and Reception sees the booking's time on the floor. Until then a walk-in
+ * was taken to stay 3 hours (`seatedWindow(now, now)`), which locked the
+ * table 3 hours before a booking.
+ */
+export function instantWindow(now: Date): HoldWindow {
+  return { start: now, end: new Date(now.getTime() + 1) };
+}
+
 /** Whether two holds share any instant (touching ends do not). */
 export function windowsOverlap(a: HoldWindow, b: HoldWindow): boolean {
   return (
