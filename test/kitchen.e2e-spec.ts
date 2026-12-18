@@ -319,15 +319,21 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
     return confirm(withLine);
   };
 
+  /**
+   * A line set to `qty`. Lowering a line the kitchen already has is a
+   * Manager's or the Owner's (the founder's fixes of 2026-12-18), so the
+   * revisions below lower it as a Manager.
+   */
   const setLine = async (
     bill: Bill,
     menuItemId: string,
     qty: number,
+    role: StaffRole = StaffRole.WAITER,
   ): Promise<Bill> =>
     (
       await request(server())
         .put(`/api/v1/staff/orders/${bill.id}/lines`)
-        .set(auth(StaffRole.WAITER))
+        .set(auth(role))
         .send({ version: bill.version, menuItemId, qty })
         .expect(200)
     ).body as Bill;
@@ -462,7 +468,7 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
         }).expect(200)
       ).body as Entry;
 
-      const changed = await setLine(first.bill, jollofId, 1);
+      const changed = await setLine(first.bill, jollofId, 1, StaffRole.MANAGER);
       await confirm(changed);
 
       const saved = (
@@ -863,7 +869,7 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
       ).body as Entry;
       expect((await rowFor(ref))?.status).toBe(CrosscheckStatus.MATCHED);
 
-      await confirm(await setLine(bill, jollofId, 1));
+      await confirm(await setLine(bill, jollofId, 1, StaffRole.MANAGER));
       expect(await rowFor(ref)).toMatchObject({
         revision: 2,
         kitchenRevision: 1,

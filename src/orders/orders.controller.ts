@@ -204,7 +204,8 @@ export class OrdersController {
       'One dish plus its option, set to an absolute quantity (0 removes ' +
       'it), on an open bill of today. A dish with a choice needs one of ' +
       'its options. A new line takes the current price; an existing one ' +
-      'keeps its own.',
+      'keeps its own. Below what the latest kitchen docket sent, a line ' +
+      'is lowered or removed by a Manager or the Owner only.',
   })
   @ApiResponse({ status: 200, type: OrderResponse })
   @ApiResponse({
@@ -217,7 +218,13 @@ export class OrdersController {
     type: ApiErrorResponse,
   })
   @ApiResponse(UNAUTHORISED)
-  @ApiResponse(REFUSED)
+  @ApiResponse({
+    ...REFUSED,
+    description:
+      REFUSED.description +
+      ', or "This item has already been sent to the kitchen. Only a ' +
+      'Manager or the Owner can reduce or remove it."',
+  })
   @ApiResponse(NOT_FOUND)
   @ApiResponse(LOCKED_OR_STALE)
   setLine(

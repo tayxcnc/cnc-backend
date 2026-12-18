@@ -167,6 +167,16 @@ export class FloorTableResponse {
   })
   status!: FloorStatus;
   @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '19:00',
+    description:
+      'The time of the first Confirmed booking whose hold has not begun, ' +
+      'or null. The table is free for walk-ins until then and locked for ' +
+      '3 hours from it (the founder’s fixes of 2026-12-18).',
+  })
+  nextBookingTime!: string | null;
+  @ApiProperty({
     type: TableSessionResponse,
     nullable: true,
     description: 'The open seating or lock, whatever the date asked.',

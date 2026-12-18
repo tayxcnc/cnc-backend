@@ -34,6 +34,61 @@ export class KitchenEntryResponse {
   @ApiProperty({ description: 'When it was last saved.' }) updatedAt!: string;
   @ApiProperty({ description: 'Send it back to correct the entry (A8).' })
   version!: number;
+  @ApiProperty({
+    type: KitchenLineResponse,
+    isArray: true,
+    description:
+      'What the recipes expect for the docket’s latest revision: each ' +
+      'recipe amount × the dish’s quantity, summed per item (the founder’s ' +
+      'fixes of 2026-12-18).',
+  })
+  expected!: KitchenLineResponse[];
+  @ApiProperty({
+    enum: Object.values(CrosscheckStatus),
+    enumName: 'CrosscheckStatus',
+    description:
+      'The entry compared with its docket and the recipes, as the Kitchen ' +
+      'Crosscheck reads it now.',
+  })
+  recipeStatus!: CrosscheckStatus;
+  @ApiProperty({
+    description:
+      'True when the entry is anything but Matched: an amount differs from ' +
+      'the recipe, a dish has no recipe, or the docket changed since.',
+  })
+  differs!: boolean;
+}
+
+/**
+ * `GET /staff/kitchen/recipes/:docketRef`: the recipe lines for a docket's
+ * latest revision, so the kitchen types what it used beside each recipe
+ * amount (the founder's fixes of 2026-12-18).
+ */
+export class KitchenRecipeResponse {
+  @ApiProperty({ example: 'KOT-CNCR-000001' }) docketRef!: string;
+  @ApiProperty({ example: 'CNCR-000001' }) orderNumber!: string;
+  @ApiProperty({ example: 1 }) revision!: number;
+  @ApiProperty({ example: '2026-10-21' }) businessDate!: string;
+  @ApiProperty({
+    type: KitchenLineResponse,
+    isArray: true,
+    description:
+      'Each Kitchen item the recipes name, with the recipe amount × the ' +
+      'dish’s quantity, summed per item, in the order the recipes name them.',
+  })
+  lines!: KitchenLineResponse[];
+  @ApiProperty({
+    type: String,
+    isArray: true,
+    description: 'Dishes on the docket that have no recipe yet, by name.',
+  })
+  missing!: string[];
+  @ApiProperty({
+    type: KitchenEntryResponse,
+    nullable: true,
+    description: 'The docket’s kitchen entry, or null before the first.',
+  })
+  entry!: KitchenEntryResponse | null;
 }
 
 /** `GET /staff/kitchen/entries`. */

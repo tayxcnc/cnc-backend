@@ -69,7 +69,8 @@ function auditLines(lines: KitchenMappingLineResponse[]) {
 }
 
 /**
- * Settings → Kitchen Comparison Rules (plan §5.4; card C4-2): the demo's
+ * Settings → Recipes ("Kitchen Comparison Rules" until the founder's fixes
+ * of 2026-12-18; plan §5.4; card C4-2): the demo's
  * `mapping.save`, managers only. A rule names the Kitchen portions one
  * Restaurant dish is expected to use; the crosscheck (C4-6) compares the
  * kitchen's entries with it. A rule never fills in a kitchen entry or moves

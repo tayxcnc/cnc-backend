@@ -92,7 +92,7 @@ const LABELS: Readonly<Record<string, string>> = {
   'reservation.change': 'Reservation Changed',
   'kitchen.save': 'Kitchen Record Saved',
   'kitchen.close': 'Kitchen Record Closed',
-  'mapping.save': 'Portion Map Saved',
+  'mapping.save': 'Recipe Saved',
   'online.paid': 'Paid Online',
   'online.status': 'Status Changed',
   'online.correctStatus': 'Status Corrected',
@@ -138,6 +138,7 @@ const LABELS: Readonly<Record<string, string>> = {
   'settings.save': 'Settings Saved',
   'settings.openingHours': 'Opening Hours Saved',
   'task.save': 'Task Saved',
+  'task.photo': 'Task Photo Added',
 };
 
 /** The demo's `auditModule`: the module an action is filed under. */

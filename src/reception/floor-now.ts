@@ -10,6 +10,7 @@ import {
   type HoldWindow,
   bookingWindow,
   floorStatus,
+  instantWindow,
   neighbourDates,
   seatedWindow,
   windowsOverlap,
@@ -29,8 +30,10 @@ type Client = Pick<
  *   awaiting-payment bill makes the table Occupied;
  * - #6: Reserved only while a Confirmed booking's 3-hour hold meets
  *   `window`. Today's floor, the overview and the website without a time
- *   use a walk-in's hold from now (`seatedWindow(now, now)`), the test
- *   `table.allocate` refuses on; the website with an arrival time uses
+ *   use the instant now (`instantWindow`, the founder's fixes of
+ *   2026-12-18: the table is locked from the booking's time, not 3 hours
+ *   before it), the test `table.allocate` refuses on; the website with an
+ *   arrival time uses
  *   that booking's own hold, and then guests seated now count only if
  *   they are taken to stay into it.
  *
@@ -55,7 +58,7 @@ export async function tableStatuses(
   });
   const released = await dueReleases(client, open, now);
   const sessions = open.filter((row) => !released.has(row.id));
-  const window = input.window ?? (isToday ? seatedWindow(now, now) : null);
+  const window = input.window ?? (isToday ? instantWindow(now) : null);
   const bookings = await client.reservation.findMany({
     where: {
       tableId: { in: [...tableIds] },

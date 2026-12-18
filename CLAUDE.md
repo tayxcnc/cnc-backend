@@ -95,6 +95,7 @@ Every entry below is a pointer, not a rule. Read the named section of
 | Branches, merges, PRs, commit identity, hooks, attribution | Git and workflow |
 | Local Postgres, the proxy port, secret handling, clean clones | Local environment |
 | What may be called verified | Verification |
+| The founder's fixes of 2026-12-18: Recipes (the docket's recipe lines, `differs` on every kitchen entry), sent lines lowered by managers only, the booking hold from its time (`instantWindow`, `nextBookingTime`), the task completion photo | The founder's fixes of 2026-12-18 |
 | The founder's corrections of 2026-12-10: overview money by role, the Awaiting Payment and Part Paid labels, the waste reasons, the 3-hour booking hold and its reminders (#6), the bill-occupied table and its release an hour after settling (#9), made drinks on kitchen dockets and off Bar stock (#2), stock quantities to 3 decimal places (`stock-qty.ts`, #3) | The founder's corrections of 2026-12-10 (and Reception for #6, #9) |
 
 **Isolation** is the one thing to internalise rather than look up: CNC and TAY
@@ -321,7 +322,8 @@ test/                e2e specs (c4-gate: the C4 gate walk; c4-races: the
                      real commands; push-sweep: the clock's pushes and
                      the queue's sweep; made-drinks: made drinks on
                      dockets and off Bar stock, decimal stock
-                     (corrections #2, #3)),
+                     (corrections #2, #3); fixes-2026-12-18: recipes on
+                     the docket entry, sent lines, the task photo),
                      paystack-webhooks.ts, staff-bell.ts (readBell),
                      stock-rows.ts (plainQty),
                      push-devices.ts, recording-push-sender.ts,

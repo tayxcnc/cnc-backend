@@ -12,12 +12,16 @@ import {
  * How each kind of photo is stored (A17): a staff photo is a square of at
  * most 320 pixels (the staff card and avatars), a menu photo fits inside
  * 800 pixels at its own shape (the menu pages frame it), and a customer's
- * is a square of at most 256 pixels (the account's avatar, from C6).
+ * is a square of at most 256 pixels (the account's avatar, from C6). A
+ * task's completion photo (the founder's fixes of 2026-12-18) fits inside
+ * 1600 pixels at its own shape, as TAY's does: a picture of finished work
+ * is looked at closely, so it keeps more than a menu photo.
  */
 export const PHOTO_SHAPES = {
   staff: { edge: 320, square: true },
   menu: { edge: 800, square: false },
   customer: { edge: 256, square: true },
+  task: { edge: 1600, square: false },
 } as const;
 
 export type PhotoKind = keyof typeof PHOTO_SHAPES;

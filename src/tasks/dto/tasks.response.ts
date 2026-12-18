@@ -47,6 +47,14 @@ export class TaskResponse {
   maintenanceNumber!: string | null;
   @ApiProperty({ description: 'When it was raised (ISO 8601, UTC).' })
   createdAt!: string;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'When the completion photo was attached (ISO 8601, UTC), or null. ' +
+      'The photo itself is GET /staff/tasks/:id/photo.',
+  })
+  completionPhotoAt!: string | null;
   @ApiProperty({ type: TaskHistoryResponse, isArray: true })
   history!: TaskHistoryResponse[];
   @ApiProperty({ example: 0 }) version!: number;
