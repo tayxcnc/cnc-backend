@@ -424,6 +424,11 @@ export class TableSessionsService {
         department: true,
         businessDate: true,
         status: true,
+        payments: {
+          where: { reversed: false, amountKobo: { gt: 0 } },
+          select: { id: true },
+          take: 1,
+        },
       },
     });
     // A Bartender sees Bar bills only; any bill still makes the table
@@ -513,6 +518,7 @@ export class TableSessionsService {
             department: row.department,
             businessDate: formatIsoDate(row.businessDate),
             status: row.status,
+            partPaid: row.payments.length > 0,
           })),
       };
     });
