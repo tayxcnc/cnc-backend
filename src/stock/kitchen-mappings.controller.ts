@@ -44,7 +44,9 @@ const NOT_A_MANAGER = {
 } as const;
 
 /**
- * Settings → Kitchen Comparison Rules (plan §5.4; card C4-2). Managers only.
+ * Settings → Recipes (plan §5.4; card C4-2; "Kitchen Comparison Rules"
+ * until the founder's fixes of 2026-12-18). Managers only. The kitchen
+ * reads a docket's recipe lines at `GET /staff/kitchen/recipes/:docketRef`.
  */
 @ApiTags('Settings')
 @ApiBearerAuth()
@@ -57,7 +59,7 @@ export class KitchenMappingsController {
   @Get()
   @ApiOperation({
     operationId: 'staffKitchenMappings',
-    summary: 'Kitchen comparison rules',
+    summary: 'Recipes',
     description:
       'The Restaurant dishes and made drinks that have a rule, by name, ' +
       'each with its expected Kitchen portions.',
@@ -81,10 +83,11 @@ export class KitchenMappingsController {
   })
   @ApiOperation({
     operationId: 'staffKitchenMappingSave',
-    summary: 'Add or replace a dish’s rule (mapping.save)',
+    summary: 'Add or replace a dish’s recipe (mapping.save)',
     description:
-      'Replaces the dish’s whole rule. Never fills in a kitchen entry or ' +
-      'moves stock.',
+      'Replaces the dish’s whole recipe. Never fills in a kitchen entry or ' +
+      'moves stock: the kitchen types what it used beside each recipe ' +
+      'amount, and a difference is flagged.',
   })
   @ApiResponse({ status: 200, type: KitchenMappingResponse })
   @ApiResponse({

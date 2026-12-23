@@ -4624,6 +4624,69 @@ batches; each rule below names its item.
   changes the column types in place, which fires no row trigger, so the
   append-only movements table takes it.
 
+## The founder's fixes of 2026-12-18
+
+The items the corrections of 2026-12-10 left open. The Stock Count recorded
+figure (item 2) is waiting for the founder's answer and is not built.
+
+- **Kitchen comparison rules are called Recipes.** The rows, the routes
+  (`/staff/kitchen-mappings`) and the action (`mapping.save`) keep their
+  names; the audit label is "Recipe Saved" (was "Portion Map Saved"). A
+  recipe is for a food dish or a made drink, as before.
+- **The kitchen reads a docket's recipe lines:
+  `GET /staff/kitchen/recipes/:docketRef`** (Kitchen and managers). For the
+  docket's latest revision it answers each Kitchen item the dishes' recipes
+  name with the recipe amount × the dish's quantity, summed per item, in
+  the recipes' order; the dishes with no recipe (`missing`); and the
+  docket's entry, if any. The screen lists those lines with empty boxes and
+  the recipe amount beside each, and the kitchen types what it used.
+  `kitchen.save` is unchanged: stock moves by what was typed, never by the
+  recipe, because the recipe is what is expected and the entry what
+  happened.
+- **Every kitchen entry carries its comparison with the recipe**:
+  `expected` (named lines), `recipeStatus` and `differs` (anything but
+  Matched), on the save's answer, the entries list and the recipe read. It
+  is computed by `crosscheck()`, the Kitchen Crosscheck report's own
+  function, against the docket's latest revision and the recipes as they
+  stand now, so the Kitchen screen and the report never disagree. A dish
+  with no recipe flags the entry (Mapping required), as in the report.
+- **The bar docket carries made drinks only.** Already so since
+  correction #2 (`goesOnDocket`); nothing changed.
+- **A line already sent on a docket is lowered or removed by a Manager or
+  the Owner only (`order.quantity`, 403 "This item has already been sent to
+  the kitchen. Only a Manager or the Owner can reduce or remove it.").**
+  "Sent" is the line's quantity on the order's latest docket, matched by
+  dish and option. Adding to a sent line, and taking back what was added
+  since the docket, stays open to everyone who may edit the bill. The check
+  runs after the order's version is claimed, so no confirm writes a docket
+  under it. The screen hides the minus and remove buttons on such lines for
+  everyone else; the API's refusal is what holds.
+- **A booking locks its table from its time for 3 hours, and not before
+  (`instantWindow`, `src/reception/reservation-rules.ts`).** A walk-in, a
+  lock, today's floor, the overview and the website without a time are now
+  checked against the instant now, where they were taken to stay 3 hours
+  (`seatedWindow(now, now)`), which locked a table 3 hours before a 7pm
+  booking. Each floor table carries `nextBookingTime` (`HH:MM`, the first
+  Confirmed booking whose hold has not begun), so Reception sees "Booked at
+  19:00" and can seat a walk-in until then. A booking made while guests are
+  seated still treats them as staying 3 hours (`seatedWindow`), because
+  they are there; the founder's item was about walk-ins. The founder wrote
+  "plus 2 hours" with the example 7 to 10pm; the 3 hours of correction #6
+  stand, as the example and the earlier correction both say.
+- **A task's completion photo (`Task.completionPhotoUrl` and
+  `completionPhotoAt`, set together by a CHECK; as in TAY).**
+  `POST /staff/tasks/:id/photo` (multipart `photo`, the assignee or a
+  manager, any status) stores it fitted inside 1600 pixels
+  (`PHOTO_SHAPES.task`) and replaces an earlier one, whose object is then
+  removed; the audit action is `task.photo`, "Task Photo Added".
+  `GET /staff/tasks/:id/photo` streams it to whoever sees the task (404
+  for anyone else and when there is none). It is not a versioned write: it
+  neither claims nor moves the task's `version`, so the screen can attach
+  the photo and then mark the task Done with the version it read. The row
+  is locked while the old photo is read and the new one written, so two
+  uploads at once leave one photo and remove the other. The migration is
+  `20261218120000_task_completion_photo`, applied live before the release.
+
 ## Making changes to source files
 
 - **Edit files with the editor tools only. No `sed`, `awk`, `perl` or any

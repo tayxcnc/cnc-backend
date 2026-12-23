@@ -34,12 +34,20 @@ import type {
   KitchenEntriesQuery,
   SaveKitchenEntryRequest,
 } from './dto/kitchen.request';
+import type { DocketResponse } from '../orders/dto/order.response';
+import { readKitchenMappings } from '../stock/kitchen-mapping.service';
 import type {
   KitchenDayResponse,
   KitchenEntryPageResponse,
   KitchenEntryResponse,
   KitchenLineResponse,
+  KitchenRecipeResponse,
 } from './dto/kitchen.response';
+import {
+  crosscheck,
+  type CrosscheckDocket,
+  CrosscheckStatus,
+} from './kitchen-crosscheck';
 import {
   KITCHEN_CLOSE_TODAY_MESSAGE,
   KITCHEN_CLOSED_MESSAGE,
@@ -90,6 +98,27 @@ type EntryRow = Prisma.KitchenEntryGetPayload<{
 
 /** Either the base client or a command's transaction. */
 type Reader = Pick<Tx, 'stockItem'>;
+
+/** What an entry's comparison with its docket and the recipes reads. */
+type RecipeReader = Pick<
+  Tx,
+  'docket' | 'order' | 'staff' | '$queryRaw' | 'kitchenMapping' | 'stockItem'
+>;
+
+/** A docket as `crosscheck()` reads it. */
+function crosscheckDocket(docket: DocketResponse): CrosscheckDocket {
+  return {
+    ref: docket.ref,
+    orderId: docket.orderId,
+    orderNumber: docket.orderNumber,
+    businessDate: docket.businessDate,
+    revision: docket.revision,
+    items: docket.items.map((item) => ({
+      menuItemId: item.menuItemId,
+      qty: item.qty,
+    })),
+  };
+}
 
 /**
  * The Kitchen screen (plan §5.4, §6.2; card C4-6): the kitchen's own record
@@ -509,11 +538,88 @@ export class KitchenService {
     };
   }
 
+  /**
+   * `GET /staff/kitchen/recipes/:docketRef`: the recipe lines for the
+   * docket's latest revision (each recipe amount × the dish's quantity,
+   * summed per Kitchen item), the dishes with no recipe, and the docket's
+   * entry when there is one (the founder's fixes of 2026-12-18). The
+   * screen lists the lines with an empty box beside each recipe amount.
+   */
+  async recipe(refText: string): Promise<KitchenRecipeResponse> {
+    const ref = normaliseDocketRef(refText);
+    const docket = await this.dockets.latestByRef(this.prisma, ref);
+
+    if (docket === null) throw new NotFoundException(DOCKET_NOT_FOUND_MESSAGE);
+
+    const rules = await readKitchenMappings(
+      this.prisma,
+      docket.items.map((item) => item.menuItemId),
+    );
+    const [row] = crosscheck([crosscheckDocket(docket)], [], rules);
+    const missing = [
+      ...new Set(
+        docket.items
+          .filter((item) => !rules.has(item.menuItemId))
+          .map((item) => item.name),
+      ),
+    ];
+    const entry = await this.prisma.kitchenEntry.findUnique({
+      where: { docketRef: docket.ref },
+      select: ENTRY_COLUMNS,
+    });
+
+    return {
+      docketRef: docket.ref,
+      orderNumber: docket.orderNumber,
+      revision: docket.revision,
+      businessDate: docket.businessDate,
+      lines: await namedLines(this.prisma, row.expected),
+      missing,
+      entry: entry ? await this.toResponse(this.prisma, entry) : null,
+    };
+  }
+
+  /**
+   * An entry compared with its docket's latest revision and the recipes as
+   * they stand now, by the crosscheck's own function, so the Kitchen
+   * screen and the Kitchen Crosscheck report never disagree.
+   */
+  private async compare(
+    client: RecipeReader,
+    row: EntryRow,
+    lines: readonly KitchenLine[],
+  ): Promise<{ expected: KitchenLine[]; status: CrosscheckStatus }> {
+    const docket = await this.dockets.latestByRef(client, row.docketRef);
+    const rules = await readKitchenMappings(
+      client,
+      docket?.items.map((item) => item.menuItemId) ?? [],
+    );
+    const [result] = crosscheck(
+      docket ? [crosscheckDocket(docket)] : [],
+      [
+        {
+          docketRef: row.docketRef,
+          orderId: row.orderId,
+          orderNumber: row.order.number,
+          businessDate: formatIsoDate(row.businessDate),
+          revision: row.revision,
+          lines,
+        },
+      ],
+      rules,
+    );
+
+    return { expected: result.expected, status: result.status };
+  }
+
   /** An entry as the API answers it, each portion with its name and unit. */
   private async toResponse(
-    client: Reader,
+    client: RecipeReader,
     row: EntryRow,
   ): Promise<KitchenEntryResponse> {
+    const lines = parseKitchenLines(row.lines);
+    const { expected, status } = await this.compare(client, row, lines);
+
     return {
       id: row.id,
       docketRef: row.docketRef,
@@ -521,12 +627,15 @@ export class KitchenService {
       orderNumber: row.order.number,
       revision: row.revision,
       businessDate: formatIsoDate(row.businessDate),
-      lines: await namedLines(client, parseKitchenLines(row.lines)),
+      lines: await namedLines(client, lines),
       staffId: row.staffId,
       staffName: row.staff.name,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
       version: row.version,
+      expected: await namedLines(client, expected),
+      recipeStatus: status,
+      differs: status !== CrosscheckStatus.MATCHED,
     };
   }
 }

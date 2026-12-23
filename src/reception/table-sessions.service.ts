@@ -61,15 +61,38 @@ import {
   bookingWindow,
   clockText,
   floorStatus,
+  instantWindow,
   neighbourDates,
   noShowReminderDue,
-  seatedWindow,
   tableRef,
   windowsOverlap,
 } from './reservation-rules';
 import { dueReleases, endDueSeating } from './table-release';
 
 type Tx = Prisma.TransactionClient;
+
+/**
+ * The time (`HH:MM`) of the first Confirmed booking among `bookings` whose
+ * hold has not begun at `now`, or null: the floor's "Booked at 19:00".
+ * `bookings` come ordered by their time.
+ */
+function nextBookingTime(
+  bookings: readonly {
+    status: ReservationStatus;
+    businessDate: Date;
+    startMinutes: number;
+  }[],
+  now: Date,
+): string | null {
+  const next = bookings.find(
+    (row) =>
+      row.status === ReservationStatus.CONFIRMED &&
+      bookingWindow(row.businessDate, row.startMinutes).start.getTime() >
+        now.getTime(),
+  );
+
+  return next ? clockText(next.startMinutes) : null;
+}
 
 /** The hold end of the booking a seating came from, if it came from one. */
 function bookingEndOf(
@@ -387,7 +410,7 @@ export class TableSessionsService {
             select: { tableId: true, businessDate: true, startMinutes: true },
           })
         : [];
-    const walkIn = seatedWindow(now, now);
+    const walkIn = instantWindow(now);
     const unsettled = await this.prisma.order.findMany({
       where: {
         tableId: { in: tableIds },
@@ -454,6 +477,9 @@ export class TableSessionsService {
               : held.length > 0,
           billOpen: unsettled.some((row) => row.tableId === table.id),
         }),
+        // The table is free for walk-ins until its booking's time; Reception
+        // sees that time beside it (the founder's fixes of 2026-12-18).
+        nextBookingTime: nextBookingTime(held, now),
         session:
           session === null
             ? null
@@ -618,9 +644,11 @@ export class TableSessionsService {
   }
 
   /**
-   * Whether a Confirmed booking's hold meets the hold of guests seated at
-   * `now` (`seatedWindow`): what refuses a walk-in, and what the floor
-   * shows today as Reserved. A Checked In booking has its own seating.
+   * Whether a Confirmed booking's hold has begun and not ended at `now`
+   * (`instantWindow`): what refuses a walk-in, and what the floor shows
+   * today as Reserved. Before the booking's time the table is free for
+   * walk-ins (the founder's fixes of 2026-12-18). A Checked In booking has
+   * its own seating.
    */
   private async bookingHoldsNow(
     client: Pick<Tx, 'reservation'>,
@@ -635,7 +663,7 @@ export class TableSessionsService {
       },
       select: { businessDate: true, startMinutes: true },
     });
-    const walkIn = seatedWindow(now, now);
+    const walkIn = instantWindow(now);
 
     return bookings.some((row) =>
       windowsOverlap(bookingWindow(row.businessDate, row.startMinutes), walkIn),

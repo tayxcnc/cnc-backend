@@ -34,6 +34,7 @@ import {
   KitchenDayResponse,
   KitchenEntryPageResponse,
   KitchenEntryResponse,
+  KitchenRecipeResponse,
 } from './dto/kitchen.response';
 import { KitchenService } from './kitchen.service';
 
@@ -90,6 +91,36 @@ export class KitchenController {
     @Query() query: KitchenEntriesQuery,
   ): Promise<KitchenEntryPageResponse> {
     return this.kitchen.list(query);
+  }
+
+  @Get('recipes/:docketRef')
+  @ApiParam({
+    name: 'docketRef',
+    description: 'The docket number as printed (`KOT-CNCR-000001`), any case.',
+  })
+  @ApiOperation({
+    operationId: 'staffKitchenRecipe',
+    summary: 'A docket’s recipe lines',
+    description:
+      'For the docket’s latest revision: each Kitchen item its dishes’ ' +
+      'recipes name, with the recipe amount × the dish’s quantity summed ' +
+      'per item; the dishes with no recipe; and the docket’s kitchen ' +
+      'entry, if any, with its difference from the recipes.',
+  })
+  @ApiResponse({ status: 200, type: KitchenRecipeResponse })
+  @ApiResponse(UNAUTHORISED)
+  @ApiResponse(ROLE_REFUSED)
+  @ApiResponse({
+    status: 404,
+    description:
+      '"Docket not found. Enter the kitchen docket number printed by ' +
+      'Restaurant POS."',
+    type: ApiErrorResponse,
+  })
+  recipe(
+    @Param('docketRef') docketRef: string,
+  ): Promise<KitchenRecipeResponse> {
+    return this.kitchen.recipe(docketRef);
   }
 
   @Put('entries/:docketRef')
