@@ -103,6 +103,7 @@ interface FloorTable {
   id: string;
   ref: string;
   status: string;
+  nextBookingTime: string | null;
   session: Session | null;
   reservations: {
     number: string;
@@ -1337,17 +1338,23 @@ describe('Reception (e2e)', () => {
       ).toBe(ALREADY_ALLOCATED_MESSAGE);
     });
 
-    it('a table booked for later is free for a walk-in until 3 hours before the booking (#6)', async () => {
+    it('a table booked for later is free for a walk-in until the booking’s time, and the floor shows that time (fixes of 2026-12-18)', async () => {
       const table = await newTable();
       const now = watMinutesOfDay(new Date());
-      // More than 3 hours away: on today's date, or tomorrow's past midnight.
-      const away = now + 181;
+      // An hour away, within what were the 3 hours before it: on today's
+      // date, or tomorrow's past midnight.
+      const away = now + 60;
+      const date = away < 1440 ? today() : dayFromToday(1);
+      const start = away % 1440;
+      const time = `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`;
 
-      await insertBooking(
-        table.id,
-        away < 1440 ? today() : dayFromToday(1),
-        away % 1440,
+      await insertBooking(table.id, date, start);
+
+      const before = (await floor(StaffRole.RECEPTION, { date })).find(
+        (row) => row.id === table.id,
       );
+      expect(before).toMatchObject({ nextBookingTime: time });
+
       await allocate(table.id, {
         status: TableSessionStatus.OCCUPIED,
         guest: 'Lunch',
@@ -1355,14 +1362,18 @@ describe('Reception (e2e)', () => {
       }).expect(201);
     });
 
-    it('a table booked within 3 hours is checked in, not seated over', async () => {
+    it('a table whose booking time has come is checked in, not seated over', async () => {
       const table = await newTable();
 
+      // Its 3-hour hold began half an hour ago (or at midnight, just after it).
       await insertBooking(
         table.id,
         today(),
-        Math.min(watMinutesOfDay(new Date()) + 60, 1439),
+        Math.max(watMinutesOfDay(new Date()) - 30, 0),
       );
+      expect(
+        (await floor()).find((row) => row.id === table.id)?.nextBookingTime,
+      ).toBeNull();
       expect(
         messageOf(
           await allocate(table.id, {

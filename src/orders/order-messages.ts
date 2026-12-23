@@ -76,6 +76,15 @@ export const BAR_NO_DOCKETS_MESSAGE =
   'Only made drinks go on a kitchen docket. This bill has none.';
 
 /**
+ * `order.quantity` by anyone but a Manager or the Owner, lowering or
+ * removing a line below what the latest kitchen docket already sent (403).
+ * New with the founder's fixes of 2026-12-18: once the kitchen has a dish,
+ * only a manager takes it off the bill.
+ */
+export const SENT_LINE_MANAGER_MESSAGE =
+  'This item has already been sent to the kitchen. Only a Manager or the Owner can reduce or remove it.';
+
+/**
  * A docket ref nobody printed (404): the Kitchen screen's lookup, the
  * demo's `kitchen.save` sentence.
  */

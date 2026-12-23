@@ -9,6 +9,8 @@ import {
   Query,
   Req,
   Res,
+  StreamableFile,
+  UploadedFile,
   UseGuards,
   HttpCode,
 } from '@nestjs/common';
@@ -16,9 +18,18 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
+  ApiProduces,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { photoFile } from '../images/photo-response';
+import { PhotoUpload } from '../images/photo-upload';
+import {
+  JPEG,
+  PNG,
+  type UploadedImageFile,
+  WEBP,
+} from '../images/uploaded-image';
 import type { Request, Response } from 'express';
 import { StaffRole } from '../../generated/cnc-client';
 import { CurrentStaff } from '../auth/decorators/current-staff.decorator';
@@ -207,5 +218,98 @@ export class TasksController {
     @Req() httpRequest: Request,
   ): Promise<TaskResponse> {
     return this.tasks.update(actor, id, request, clientAddressOf(httpRequest));
+  }
+
+  @Post(':id/photo')
+  @HttpCode(HttpStatus.OK)
+  @Roles(...TASK_ROLES)
+  @PhotoUpload({ versioned: false })
+  @ApiParam({ name: 'id', description: 'Task.id.' })
+  @ApiOperation({
+    operationId: 'staffTaskPhoto',
+    summary: 'Attach the completion photo (task.photo)',
+    description:
+      'The assignee or a manager, at any status. Multipart: the file in ' +
+      '`photo`. A later photo replaces the earlier one. Leaves the task’s ' +
+      '`version` as it is, so the next save is not stale.',
+  })
+  @ApiResponse({ status: 200, type: TaskResponse })
+  @ApiResponse({
+    status: 400,
+    description: 'No file, or one that is not an image.',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse(UNAUTHORISED)
+  @ApiResponse({
+    status: 403,
+    description:
+      '"Your current staff role cannot perform this action.", or "Only the ' +
+      'assigned staff member or a manager can add a photo to this task."',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse({
+    status: 404,
+    description: '"Task not found."',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse({
+    status: 413,
+    description: 'A photo over 5MB.',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse({
+    status: 415,
+    description: 'Not a JPEG, PNG or WebP.',
+    type: ApiErrorResponse,
+  })
+  attachPhoto(
+    @CurrentStaff() actor: StaffPrincipal,
+    @Param('id') id: string,
+    @UploadedFile() photo: UploadedImageFile | undefined,
+    @Req() httpRequest: Request,
+  ): Promise<TaskResponse> {
+    return this.tasks.attachPhoto(
+      actor,
+      id,
+      photo,
+      clientAddressOf(httpRequest),
+    );
+  }
+
+  @Get(':id/photo')
+  @Roles(...TASK_ROLES)
+  @ApiParam({ name: 'id', description: 'Task.id.' })
+  @ApiOperation({
+    operationId: 'staffTaskPhotoRead',
+    summary: 'A task’s completion photo, as an image',
+    description:
+      'Streamed from the API for whoever sees the task: its assignee, its ' +
+      'raiser, or a manager. Cached by the browser only.',
+  })
+  @ApiProduces(JPEG.contentType, PNG.contentType, WEBP.contentType)
+  @ApiResponse({
+    status: 200,
+    description:
+      'The photo as stored (fitted inside 1600 pixels), with its own ' +
+      'content type.',
+    schema: { type: 'string', format: 'binary' },
+  })
+  @ApiResponse(UNAUTHORISED)
+  @ApiResponse({
+    status: 403,
+    description: '"Your current staff role cannot perform this action."',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse({
+    status: 404,
+    description: '"Task not found." or "This task has no photo."',
+    type: ApiErrorResponse,
+  })
+  async photo(
+    @CurrentStaff() actor: StaffPrincipal,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<StreamableFile> {
+    return photoFile(response, await this.tasks.readPhoto(actor, id));
   }
 }

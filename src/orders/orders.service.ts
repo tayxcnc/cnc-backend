@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import {
 } from '../../generated/cnc-client';
 import { AuditService, staffActor } from '../audit/audit.service';
 import type { StaffPrincipal } from '../auth/staff-principal';
+import { isManager } from '../auth/staff-roles';
 import { formatIsoDate } from '../common/calendar-date';
 import {
   DEFAULT_PAGE,
@@ -51,6 +53,7 @@ import {
   CONFIRM_EMPTY_MESSAGE,
   CONFIRM_OPEN_MESSAGE,
   ORDER_NOT_FOUND_MESSAGE,
+  SENT_LINE_MANAGER_MESSAGE,
   TABLE_MESSAGE,
 } from './order-messages';
 import {
@@ -347,6 +350,25 @@ export class OrdersService {
       const existing = before.find(
         (line) => line.menuItemId === item.id && line.option === option,
       );
+
+      // What the latest docket already sent the kitchen of this line is
+      // lowered or removed by a Manager or the Owner only (the founder's
+      // fixes of 2026-12-18). Adding to it, or changing an unsent line,
+      // stays open to everyone who may edit the bill. The order's row is
+      // claimed above, so no confirm can write a docket under this check.
+      if (!isManager(actor.role)) {
+        const docket = await this.dockets.latestForOrder(tx, id, order.number);
+        const sent = (docket?.items ?? [])
+          .filter(
+            (sentItem) =>
+              sentItem.menuItemId === item.id && sentItem.option === option,
+          )
+          .reduce((sum, sentItem) => sum + sentItem.qty, 0);
+
+        if (request.qty < sent) {
+          throw new ForbiddenException(SENT_LINE_MANAGER_MESSAGE);
+        }
+      }
 
       if (request.qty === 0) {
         if (existing) await tx.orderLine.delete({ where: { id: existing.id } });
