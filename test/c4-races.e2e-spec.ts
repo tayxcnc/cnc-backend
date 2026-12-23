@@ -19,7 +19,6 @@ import { CncPrismaService } from '../src/prisma/cnc-prisma.service';
 import { STALE_VERSION_MESSAGE } from '../src/prisma/optimistic-version';
 import {
   ALREADY_RESERVED_MESSAGE,
-  TABLE_RESERVED_MESSAGE,
   GUESTS_SEATED_MESSAGE,
 } from '../src/reception/reception-messages';
 import { insufficientStockMessage } from '../src/stock/stock-messages';
@@ -446,61 +445,67 @@ describe('C4 races (e2e)', () => {
       ).toBe(1);
     });
 
-    it('a booking for today and a walk-in seated at the table at once: the table holds one of them', async () => {
+    it('a booking two minutes ahead and a walk-in seated at once: walk-in winning refuses the booking; booking winning leaves the table free until then', async () => {
       const tableId = tables[7];
-      // A booking holds 3 hours from its time (#6), so the two meet only
-      // when the booking is soon: two minutes from now, with today's hours
-      // opened all day (this suite's own database) so any hour works.
-      const today = await prisma.openingHoursDay.findUnique({
-        where: { dayOfWeek: watToday(new Date()).getUTCDay() },
+      // Under the 2026-12-18 instantWindow rule, a future booking does not
+      // lock the table before its start time, so if the booking wins the lock
+      // first, the walk-in still succeeds (201). If the walk-in wins first,
+      // its 3-hour seatedWindow blocks the booking (409 GUESTS_SEATED_MESSAGE).
+      const away = watMinutesOfDay(new Date()) + 2;
+      const date = away < 1440 ? dayFromToday(0) : dayFromToday(1);
+      const start = away % 1440;
+      const dayOfWeek = new Date(`${date}T00:00:00Z`).getUTCDay();
+      const bookingDay = await prisma.openingHoursDay.findUnique({
+        where: { dayOfWeek },
       });
 
       await prisma.openingHoursDay.update({
-        where: { dayOfWeek: today!.dayOfWeek },
+        where: { dayOfWeek: bookingDay!.dayOfWeek },
         data: { isClosed: false, opensAtMinutes: 0, closesAtMinutes: 1440 },
       });
 
-      const soon = Math.min(watMinutesOfDay(new Date()) + 2, 1439);
-      const results = await Promise.all([
-        book(
-          tableId,
-          dayFromToday(0),
-          `${String(Math.floor(soon / 60)).padStart(2, '0')}:${String(soon % 60).padStart(2, '0')}`,
-        ),
-        request(server())
-          .post(`/api/v1/staff/tables/${tableId}/allocate`)
-          .set(as('reception'))
-          .send({
-            status: TableSessionStatus.OCCUPIED,
-            guest: 'Walk-in',
-            party: 2,
-          }),
-      ]);
-      const [booking, seating] = results;
+      try {
+        const results = await Promise.all([
+          book(
+            tableId,
+            date,
+            `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`,
+          ),
+          request(server())
+            .post(`/api/v1/staff/tables/${tableId}/allocate`)
+            .set(as('reception'))
+            .send({
+              status: TableSessionStatus.OCCUPIED,
+              guest: 'Walk-in',
+              party: 2,
+            }),
+        ]);
+        const [booking, seating] = results;
 
-      expect(statusesOf(results)).toEqual([201, 409]);
+        expect(seating.status).toBe(201);
+        expect([201, 409]).toContain(booking.status);
 
-      if (booking.status === 201) {
-        expect(messageOf(seating)).toBe(TABLE_RESERVED_MESSAGE);
-      } else {
-        expect(messageOf(booking)).toBe(GUESTS_SEATED_MESSAGE);
+        if (booking.status === 409) {
+          expect(messageOf(booking)).toBe(GUESTS_SEATED_MESSAGE);
+        }
+
+        const bookings = await prisma.reservation.count({ where: { tableId } });
+        const seatings = await prisma.tableSession.count({
+          where: { tableId, endedAt: null },
+        });
+
+        expect(seatings).toBe(1);
+        expect(bookings).toBe(booking.status === 201 ? 1 : 0);
+      } finally {
+        await prisma.openingHoursDay.update({
+          where: { dayOfWeek: bookingDay!.dayOfWeek },
+          data: {
+            isClosed: bookingDay!.isClosed,
+            opensAtMinutes: bookingDay!.opensAtMinutes,
+            closesAtMinutes: bookingDay!.closesAtMinutes,
+          },
+        });
       }
-
-      const bookings = await prisma.reservation.count({ where: { tableId } });
-      const seatings = await prisma.tableSession.count({
-        where: { tableId, endedAt: null },
-      });
-
-      expect(bookings + seatings).toBe(1);
-
-      await prisma.openingHoursDay.update({
-        where: { dayOfWeek: today!.dayOfWeek },
-        data: {
-          isClosed: today!.isClosed,
-          opensAtMinutes: today!.opensAtMinutes,
-          closesAtMinutes: today!.closesAtMinutes,
-        },
-      });
     });
   });
 

@@ -145,6 +145,8 @@ export class FloorOrderResponse {
   @ApiProperty({ example: '2026-10-21' }) businessDate!: string;
   @ApiProperty({ enum: OrderStatus, enumName: 'OrderStatus' })
   status!: OrderStatus;
+  @ApiProperty({ description: 'Something has been paid already.' })
+  partPaid!: boolean;
 }
 
 /** One table on the floor (plan §5.4 Reception). */

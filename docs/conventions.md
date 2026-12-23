@@ -4626,8 +4626,14 @@ batches; each rule below names its item.
 
 ## The founder's fixes of 2026-12-18
 
-The items the corrections of 2026-12-10 left open. The Stock Count recorded
-figure (item 2) is waiting for the founder's answer and is not built.
+The items the corrections of 2026-12-10 left open. Item 2 (the Stock Count
+recorded figure) is implemented in the staff app (blind count for
+Storekeeper; Manager and Owner keep the recorded balance and live variance).
+
+- **Reception floor orders carry `partPaid` (`FloorOrderResponse`,
+  2026-12-23).** Matches `PART_PAID` in `orders.service.ts` (any unreversed
+  positive payment against the bill), so Reception's Outstanding Orders list
+  shows `"Part Paid"` instead of `"Awaiting Payment"` on part-paid bills.
 
 - **Kitchen comparison rules are called Recipes.** The rows, the routes
   (`/staff/kitchen-mappings`) and the action (`mapping.save`) keep their
