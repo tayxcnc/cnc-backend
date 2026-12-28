@@ -29,6 +29,7 @@
     "db:studio": "prisma studio",
     "media:backfill-thumbs": "ts-node -r dotenv/config scripts/backfill-menu-thumbs.ts",
     "db:backup:menu": "ts-node -r dotenv/config scripts/export-cnc-menu.ts",
+    "db:clear:trading": "ts-node -r dotenv/config scripts/clear-test-trading.ts",
     "db:clean:cnc": "ts-node -r dotenv/config scripts/cleanup-cnc-db.ts",
     "db:restore:menu": "ts-node -r dotenv/config scripts/restore-cnc-menu.ts"
   },

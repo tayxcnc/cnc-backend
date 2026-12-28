@@ -392,13 +392,15 @@ describe('customer reservations (e2e)', () => {
       );
       expect(
         sentence(
-          await book(guest({ venue: 'dining', table: 'B1', party: 4 })).expect(
+          await book(guest({ venue: 'dining', table: 'B1', party: 5 })).expect(
             400,
           ),
         ),
       ).toBe(
-        'For four or more guests, speak to our team and we will arrange suitable seating.',
+        'For five or more guests, speak to our team and we will arrange suitable seating.',
       );
+      // Four fit the Diner's tables since the layout of 2026-12-28.
+      await book(guest({ venue: 'dining', table: 'B1', party: 4 })).expect(201);
       expect(
         sentence(await book(guest({ table: 'TS1', party: 3 })).expect(400)),
       ).toBe(CAPACITY_MESSAGE);
@@ -478,7 +480,7 @@ describe('customer reservations (e2e)', () => {
             email: newEmail(),
             tableId: id,
             businessDate: date,
-            time: '20:00',
+            time: '19:30',
             party: 2,
           }),
       ]);
@@ -487,7 +489,7 @@ describe('customer reservations (e2e)', () => {
       if (web.status === 409) expect(messageOf(web)).toBe(TAKEN_ONLINE_MESSAGE);
       else
         expect(messageOf(desk)).toBe(
-          'This position is already reserved for that date. A booking keeps its table until staff free it.',
+          'This position is already reserved at that time. A booking holds its table from 30 minutes before its time to 3 hours after.',
         );
     });
 
@@ -582,9 +584,9 @@ describe('customer reservations (e2e)', () => {
       const before = await prisma.customer.count();
 
       const linked = (
-        await book(guest({ table: 'TDS5', email: me.email })).expect(201)
+        await book(guest({ table: 'TDS4', email: me.email })).expect(201)
       ).body as Booking;
-      const stranger = guest({ table: 'TDS5' });
+      const stranger = guest({ table: 'TDS4' });
       const unlinked = (await book(stranger).expect(201)).body as Booking;
 
       expect(
@@ -808,7 +810,7 @@ describe('customer reservations (e2e)', () => {
     it('refuses another customer’s booking as not found, and a stale version', async () => {
       const me = await customer();
       const other = await customer();
-      const made = await myBooking(me, { table: 'TS5' });
+      const made = await myBooking(me, { table: 'TS4' });
 
       expect(
         messageOf(

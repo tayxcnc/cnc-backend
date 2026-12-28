@@ -174,8 +174,34 @@ describe('buildMenuSeed', () => {
       expect(item('half-chicken').priceKobo).toBe(1550000);
       expect(item('whole-fish-croaker-or-catfish').priceKobo).toBe(1850000);
       expect(item('mixed-grill-platter').priceKobo).toBe(2250000);
-      expect(item('sticky-bbq-pork-ribs').priceKobo).toBe(1250000);
-      expect(item('honey-suya-pork-skewers').priceKobo).toBe(800000);
+    });
+
+    it("seeds the founder's fixes of 2026-12-28: three new grill dishes, no pork dish, no bacon in the hash browns", () => {
+      expect(item('dabino-glazed-goat-ribs')).toMatchObject({
+        name: 'Dabino Glazed Goat Ribs',
+        priceKobo: 1620000,
+      });
+      expect(item('honey-suya-prawn-skewers')).toMatchObject({
+        name: 'Honey Suya Prawn Skewers',
+        priceKobo: 1170000,
+      });
+      expect(item('smoked-guinea-fowl')).toMatchObject({
+        name: 'Smoked Guinea Fowl with Yaji Honey',
+        priceKobo: 1770000,
+      });
+      expect(item('hash-browns-and-eggs-with-bacon')).toMatchObject({
+        name: 'Hash Browns & Eggs',
+        description: 'Crisp golden potato cakes, eggs to your preference',
+        priceKobo: 850000,
+      });
+
+      for (const slug of [
+        'the-sticky-hog',
+        'sticky-bbq-pork-ribs',
+        'honey-suya-pork-skewers',
+      ]) {
+        expect(bySlug.has(slug)).toBe(false);
+      }
     });
 
     it("seeds Q7's values: sides ₦6,500 but Coconut Rice ₦1,500, sauces ₦3,500", () => {

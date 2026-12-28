@@ -4,6 +4,51 @@ What each fix from the iPad fix pack and its batch 2 brief changed in this
 repository, and every decision taken without the founder's confirmation.
 Newest entries go at the top.
 
+## The founder's new fixes of 2026-12-28
+
+Branch `fix/founder-fixes-2026-12-28`, with the migration
+`20261228140000_new_fixes`. The rules and their reasons are in
+`docs/conventions.md` under the same heading.
+
+- **Bookings** hold their table from 30 minutes before their time, not from
+  2.5 hours before.
+- **Recipes** can have lines for one option of a dish, and the kitchen's form
+  starts from the recipe.
+- **A cancelled or voided item** puts its kitchen stock back by itself.
+- **Bills** carry the name of whoever opened them, with a filter by waiter.
+- **Stock counts** answer the recorded figures to managers only.
+- **Stock items and recipes** can be uploaded from a CSV template.
+- **The seating** follows the new Diner and Lounge layouts.
+- **`npm run db:clear:trading`** clears the test orders, waste and stock data.
+  It is run by hand, after a backup, and is not part of the migration.
+
+Decided without the founder's confirmation: tables B4, TDS5 and the Lounge's
+TS5 are switched off rather than deleted; the Diner takes groups of up to 4
+online (it was 3); order numbers carry on after the test data is cleared;
+History keeps the record of the cleared orders.
+
+## The founder's fixes of 2026-12-28
+
+Branch `fix/founder-fixes-2026-12-28`, with the migration
+`20261228120000_founder_fixes` (data only, safe to run twice).
+
+- **Pork dishes.** The Sticky Hog, Sticky BBQ Pork Ribs and Honey Suya Pork
+  Skewers are off sale and off the website. Staff had already done this on
+  the live menu, and had added Dabino Glazed Goat Ribs (₦16,200), Honey Suya
+  Prawn Skewers (₦11,700) and Smoked Guinea Fowl (₦17,700), so the migration
+  adds no dish. It gives the guinea fowl its full name, Smoked Guinea Fowl
+  with Yaji Honey.
+- **Hash Browns & Eggs** has no bacon in its name or description. Its price
+  is unchanged.
+- **Kept, by the founder's answer:** the bacon in The Grand English and the
+  Pork option on the pizza.
+- **Phone.** CNC's number is now `09113500004`, the same as TAY's. The
+  migration changes it only while the row still holds `09113500003`.
+- **Social links.** Instagram is `https://www.instagram.com/cnc_dining` and
+  X is `https://x.com/cnc_dining`. Other networks stay unset.
+- **The data seed** holds the same menu and details, so a new database starts
+  from them.
+
 ## Faster public menu reads (Wave 5, PR 31)
 
 Branch `perf/public-menu-reads` (platform fixes plan, wave 5, PR 31).

@@ -70,24 +70,27 @@ export const SETTINGS = {
  * CNC's business details (plan §4.1 "Business", Q7, D28), from the website's
  * `lib/site.ts` and the staff app's `BUSINESS`.
  *
- * `phone` is digits only; the site formats it ("0911 350 0003", batch 2
- * section 2). `addressLine` carries no country; the site appends
- * ", Nigeria", and the receipt omits it, as the staff app's receipt does
- * today. `addressLines` is the website's two-line form, punctuation
- * included. The map pin is the one CNC confirmed. `socialLinks` holds only
- * Instagram (batch 2 section 2); the other networks stay unset until their
- * accounts are supplied.
+ * `phone` is digits only; the site formats it ("0911 350 0004", the number
+ * CNC and TAY share since 2026-12-28). `addressLine` carries no country; the
+ * site appends ", Nigeria", and the receipt omits it, as the staff app's
+ * receipt does today. `addressLines` is the website's two-line form, punctuation
+ * included. The map pin is the one CNC confirmed. `socialLinks` holds
+ * Instagram and X (the founder's fixes of 2026-12-28); the other networks
+ * stay unset until their accounts are supplied.
  */
 export const BUSINESS = {
   name: 'Chef Noro Culinary',
   addressLine: '7A Hospital Place, opposite Water Board, Jos, Plateau State',
   addressLines: ['7A Hospital Place,', 'opposite Water Board, Jos'],
-  phone: '09113500003',
+  phone: '09113500004',
   email: 'chefnoroculinarycnc@gmail.com',
   registration: 'RC 765598',
   mapLat: 9.897137833050548,
   mapLng: 8.889460545696355,
-  socialLinks: { instagram: 'https://www.instagram.com/chefnoroculinary' },
+  socialLinks: {
+    instagram: 'https://www.instagram.com/cnc_dining',
+    x: 'https://x.com/cnc_dining',
+  },
 } as const;
 
 export interface TableSeed {
@@ -112,52 +115,64 @@ export interface VenueSeed {
  * Codes, names, kinds and capacities are the staff app's floor plans
  * (`staff/lib/floorplans.json`), which match the website's
  * (`lib/booking/floorplans.ts`) table for table, in the floor plans' order.
- * `bigParty` is the website's (`lib/booking/engine.ts`): from 4 guests in
- * Dining and 5 in the Lounge, a booking goes to the team as a group
- * enquiry (Q7, "Large groups"). Coordinates, drawings and descriptive copy
- * stay in the frontends (D61).
+ * They follow the founder's seating layouts of 2026-12-28
+ * (`the_diner_seating_layout`, `the_lounge_seating_layout`). `bigParty`: from
+ * 5 guests in either room, more than its largest table seats, a booking goes
+ * to the team as a group enquiry (Q7, "Large groups"). Coordinates, drawings
+ * and descriptive copy stay in the frontends (D61).
  */
 export const VENUES: readonly VenueSeed[] = [
   {
     slug: 'dining',
     customerTitle: 'Dining',
     staffName: 'Diner',
-    bigParty: 4,
+    bigParty: 5,
     sort: 1,
     tables: [
-      { code: 'B1', name: 'Booth 1', kind: TableKind.BOOTH, capacity: 3 },
-      { code: 'B2', name: 'Booth 2', kind: TableKind.BOOTH, capacity: 3 },
-      { code: 'B3', name: 'Booth 3', kind: TableKind.BOOTH, capacity: 3 },
-      { code: 'B4', name: 'Booth 4', kind: TableKind.BOOTH, capacity: 3 },
+      { code: 'B1', name: 'Booth 1', kind: TableKind.BOOTH, capacity: 4 },
+      { code: 'B2', name: 'Booth 2', kind: TableKind.BOOTH, capacity: 4 },
+      { code: 'B3', name: 'Booth 3', kind: TableKind.BOOTH, capacity: 4 },
       {
         code: 'TS1',
         name: 'Dining table 1',
         kind: TableKind.DINING,
-        capacity: 2,
+        capacity: 4,
       },
       {
         code: 'TS2',
         name: 'Dining table 2',
         kind: TableKind.DINING,
-        capacity: 2,
+        capacity: 4,
       },
       {
         code: 'TS3',
         name: 'Dining table 3',
         kind: TableKind.DINING,
-        capacity: 2,
+        capacity: 4,
       },
       {
         code: 'THS2',
         name: 'Window table 2',
         kind: TableKind.WINDOW,
-        capacity: 3,
+        capacity: 4,
       },
       {
         code: 'THS1',
         name: 'Window table 1',
         kind: TableKind.WINDOW,
-        capacity: 3,
+        capacity: 2,
+      },
+      {
+        code: 'S6',
+        name: 'Counter seat 6',
+        kind: TableKind.COUNTER,
+        capacity: 1,
+      },
+      {
+        code: 'S5',
+        name: 'Counter seat 5',
+        kind: TableKind.COUNTER,
+        capacity: 1,
       },
       {
         code: 'S4',
@@ -193,12 +208,6 @@ export const VENUES: readonly VenueSeed[] = [
     sort: 2,
     tables: [
       {
-        code: 'TDS5',
-        name: 'Sofa setting 5',
-        kind: TableKind.SOFA,
-        capacity: 4,
-      },
-      {
         code: 'TDS4',
         name: 'Sofa setting 4',
         kind: TableKind.SOFA,
@@ -222,7 +231,6 @@ export const VENUES: readonly VenueSeed[] = [
         kind: TableKind.SOFA,
         capacity: 4,
       },
-      { code: 'TS5', name: 'Lounge table 5', kind: TableKind.TWO, capacity: 2 },
       { code: 'TS4', name: 'Lounge table 4', kind: TableKind.TWO, capacity: 2 },
       { code: 'TS3', name: 'Lounge table 3', kind: TableKind.TWO, capacity: 2 },
       { code: 'TS2', name: 'Lounge table 2', kind: TableKind.TWO, capacity: 2 },

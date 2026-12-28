@@ -4,8 +4,9 @@ import { BUSINESS, SETTINGS, VENUES } from './seed-data/reference';
 
 /**
  * The reference data the seed writes, checked without a database: the rooms
- * and tables the plan counts (§4.1: 23 tables, 58 places), the settings Q7
- * lists, and the settings against the migration's column defaults.
+ * and tables of the founder's seating layouts of 2026-12-28 (22 tables, 60
+ * places), the settings Q7 lists, and the settings against the migration's
+ * column defaults.
  */
 describe('reference data', () => {
   describe('rooms and tables', () => {
@@ -23,7 +24,7 @@ describe('reference data', () => {
           slug: 'dining',
           customerTitle: 'Dining',
           staffName: 'Diner',
-          bigParty: 4,
+          bigParty: 5,
           sort: 1,
         },
         {
@@ -36,17 +37,46 @@ describe('reference data', () => {
       ]);
     });
 
-    it('has 23 tables and 58 places: 13 tables and 28 places in Dining, 10 and 30 in the Lounge', () => {
-      const tables = VENUES.flatMap((venue) => venue.tables);
-      const places = (list: readonly { capacity: number }[]) =>
-        list.reduce((sum, table) => sum + table.capacity, 0);
+    it('has the tables and places of the seating layouts of 2026-12-28', () => {
+      const seats = (index: number) =>
+        Object.fromEntries(
+          VENUES[index].tables.map((table) => [table.code, table.capacity]),
+        );
 
-      expect(tables).toHaveLength(23);
-      expect(places(tables)).toBe(58);
-      expect(VENUES[0].tables).toHaveLength(13);
-      expect(places(VENUES[0].tables)).toBe(28);
-      expect(VENUES[1].tables).toHaveLength(10);
-      expect(places(VENUES[1].tables)).toBe(30);
+      expect(seats(0)).toEqual({
+        B1: 4,
+        B2: 4,
+        B3: 4,
+        TS1: 4,
+        TS2: 4,
+        TS3: 4,
+        THS1: 2,
+        THS2: 4,
+        S1: 1,
+        S2: 1,
+        S3: 1,
+        S4: 1,
+        S5: 1,
+        S6: 1,
+      });
+      expect(seats(1)).toEqual({
+        TDS1: 4,
+        TDS2: 4,
+        TDS3: 4,
+        TDS4: 4,
+        TS1: 2,
+        TS2: 2,
+        TS3: 2,
+        TS4: 2,
+      });
+    });
+
+    it('sends a party to the team only above what the largest table seats', () => {
+      for (const venue of VENUES) {
+        const largest = Math.max(...venue.tables.map((t) => t.capacity));
+
+        expect(venue.bigParty).toBe(largest + 1);
+      }
     });
 
     it('keeps codes unique within a room, while TS1 to TS3 exist in both', () => {
@@ -145,19 +175,20 @@ describe('reference data', () => {
   });
 
   describe('business', () => {
-    it("holds Q7's details with batch 2's phone and Instagram, digits for the phone and no country in the address", () => {
+    it("holds Q7's details with the phone, Instagram and X of 2026-12-28, digits for the phone and no country in the address", () => {
       expect(BUSINESS).toEqual({
         name: 'Chef Noro Culinary',
         addressLine:
           '7A Hospital Place, opposite Water Board, Jos, Plateau State',
         addressLines: ['7A Hospital Place,', 'opposite Water Board, Jos'],
-        phone: '09113500003',
+        phone: '09113500004',
         email: 'chefnoroculinarycnc@gmail.com',
         registration: 'RC 765598',
         mapLat: 9.897137833050548,
         mapLng: 8.889460545696355,
         socialLinks: {
-          instagram: 'https://www.instagram.com/chefnoroculinary',
+          instagram: 'https://www.instagram.com/cnc_dining',
+          x: 'https://x.com/cnc_dining',
         },
       });
     });

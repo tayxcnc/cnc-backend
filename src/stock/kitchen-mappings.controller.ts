@@ -85,9 +85,11 @@ export class KitchenMappingsController {
     operationId: 'staffKitchenMappingSave',
     summary: 'Add or replace a dish’s recipe (mapping.save)',
     description:
-      'Replaces the dish’s whole recipe. Never fills in a kitchen entry or ' +
-      'moves stock: the kitchen types what it used beside each recipe ' +
-      'amount, and a difference is flagged.',
+      'Replaces the dish’s whole recipe. A line with an `option` counts only ' +
+      'when that option was chosen; a line without one counts for every ' +
+      'option. Saving moves no stock: the kitchen entry starts from these ' +
+      'amounts, the kitchen changes what was different, and a difference ' +
+      'is flagged.',
   })
   @ApiResponse({ status: 200, type: KitchenMappingResponse })
   @ApiResponse({
@@ -95,8 +97,9 @@ export class KitchenMappingsController {
     description:
       '"Choose a food menu item or a made drink.", "Add at least one ' +
       'item.", "Combine duplicate items into one quantity.", "Quantities ' +
-      'must be above zero, with up to 3 decimal places." or "Choose a ' +
-      'kitchen portion."',
+      'must be above zero, with up to 3 decimal places.", "Choose a ' +
+      'kitchen portion." or "Choose one of this item’s options, or Every ' +
+      'Option."',
     type: ApiErrorResponse,
   })
   @ApiResponse(UNAUTHORISED)

@@ -277,6 +277,9 @@ enum StockMovementType {
   ADMIN_ADJUSTMENT
   KITCHEN_ENTRY
   KITCHEN_CORRECTION
+  /// Kitchen stock put back by a cancelled order or a voided item (the
+  /// founder's new fixes of 2026-12-28).
+  KITCHEN_RETURN
   BAR_SALE
   SETTLEMENT_REVERSAL
   PURCHASE_RECEIPT
@@ -489,9 +492,10 @@ model Settings {
 /// CNC's business details: one source for the website, receipts and the
 /// entrance (D28). One row, held by `singleton` as on Settings.
 ///
-/// `phone` is stored as digits (`09113500003`); the site formats it.
+/// `phone` is stored as digits (`09113500004`); the site formats it.
 /// `addressLine` carries no country; the site appends ", Nigeria".
-/// `socialLinks` is an object keyed by network; the seed sets `instagram`.
+/// `socialLinks` is an object keyed by network; the seed sets `instagram`
+/// and `x`.
 model Business {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())
@@ -544,7 +548,7 @@ model Venue {
   customerTitle String
   staffName     String
   /// The party size from which the website sends a booking to the team as a
-  /// group enquiry: 4 in Dining, 5 in the Lounge.
+  /// group enquiry: 5 in both, one more than their largest tables seat.
   bigParty      Int
   sort          Int
 
@@ -1007,7 +1011,12 @@ model StockMovement {
 /// Kitchen portions one Restaurant menu item is expected to use. Settings →
 /// Kitchen Comparison Rules; `mapping.save` replaces an item's whole set.
 ///
-/// The rules never fill in a kitchen entry or move stock. That the menu
+/// `option` is `""` for what every serving uses, or one of the dish's
+/// `choiceOptions` for what only that choice adds (the founder's new fixes
+/// of 2026-12-28: a Coconut Harissa Chicken with mash takes no rice).
+///
+/// The rules fill in the kitchen's form but never move stock by themselves:
+/// the saved entry does. That the menu
 /// item is a Restaurant item and the stock item a Kitchen item is the
 /// service's rule ("Choose a food menu item.", "Choose a kitchen portion.");
 /// a CHECK holds `qty` above zero. Cascade from the menu item, whose rules
@@ -1019,12 +1028,13 @@ model KitchenMapping {
 
   menuItemId  String
   stockItemId String
+  option      String  @default("")
   qty         Decimal @db.Decimal(14, 3)
 
   menuItem  MenuItem  @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
   stockItem StockItem @relation(fields: [stockItemId], references: [id], onDelete: Restrict)
 
-  @@unique([menuItemId, stockItemId])
+  @@unique([menuItemId, option, stockItemId])
   @@index([stockItemId])
 }
 

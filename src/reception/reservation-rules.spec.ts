@@ -12,9 +12,11 @@ import {
 } from './reception-messages';
 import {
   BOOKING_HOLD_MINUTES,
+  BOOKING_LEAD_MINUTES,
   type DayHours,
   arrivalProblem,
   bigPartyProblem,
+  bookingHoldsAt,
   bookingStart,
   bookingWindow,
   clockMinutes,
@@ -210,26 +212,42 @@ describe('the founder’s corrections #6 and #9 (2026-12-10)', () => {
     });
   });
 
-  it('a 7pm booking does not meet lunch, and touching ends do not meet', () => {
+  // The founder's new fixes of 2026-12-28: "make the table-hold start 30
+  // minutes before the booking instead of 2.5 hours".
+  it('a 7pm booking keeps its table from 6:30pm until 10pm, and not from 4:30pm', () => {
+    const evening = { businessDate: DATE, startMinutes: 19 * 60 };
+
+    expect(BOOKING_LEAD_MINUTES).toBe(30);
+    for (const free of [at(12), at(16, 30), at(18), at(18, 29), at(22)]) {
+      expect(bookingHoldsAt(evening, free)).toBe(false);
+    }
+    for (const held of [at(18, 30), at(19), at(21, 59)]) {
+      expect(bookingHoldsAt(evening, held)).toBe(true);
+    }
+  });
+
+  it('two holds meet when they share any time, and touching ends do not', () => {
     const evening = bookingWindow(DATE, 19 * 60);
 
-    expect(windowsOverlap(bookingWindow(DATE, 12 * 60), evening)).toBe(false);
     expect(windowsOverlap(bookingWindow(DATE, 16 * 60), evening)).toBe(false);
     expect(windowsOverlap(bookingWindow(DATE, 16 * 60 + 1), evening)).toBe(
-      true,
-    );
-    expect(windowsOverlap(bookingWindow(DATE, 21 * 60 + 59), evening)).toBe(
       true,
     );
     expect(windowsOverlap(bookingWindow(DATE, 22 * 60), evening)).toBe(false);
   });
 
   it('a late hold runs past midnight into the next date', () => {
-    const late = bookingWindow(DATE, 23 * 60);
     const nextDay = parseIsoDate('2026-10-23')!;
 
-    expect(late.end).toEqual(new Date(Date.UTC(2026, 9, 23, 1)));
-    expect(windowsOverlap(late, bookingWindow(nextDay, 60))).toBe(true);
+    expect(bookingWindow(DATE, 23 * 60).end).toEqual(
+      new Date(Date.UTC(2026, 9, 23, 1)),
+    );
+    expect(
+      bookingHoldsAt(
+        { businessDate: DATE, startMinutes: 23 * 60 },
+        bookingStart(nextDay, 60),
+      ),
+    ).toBe(true);
     expect(neighbourDates(DATE).map((date) => date.toISOString())).toEqual([
       '2026-10-21T00:00:00.000Z',
       '2026-10-22T00:00:00.000Z',

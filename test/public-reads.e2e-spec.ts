@@ -482,7 +482,7 @@ describe('public reads (e2e)', () => {
       expect(
         body.venues.map((venue) => [venue.slug, venue.title, venue.bigParty]),
       ).toEqual([
-        ['dining', 'Dining', 4],
+        ['dining', 'Dining', 5],
         ['lounge', 'Lounge', 5],
       ]);
 

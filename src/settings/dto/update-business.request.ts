@@ -129,7 +129,7 @@ export class UpdateBusinessRequest extends VersionedWriteDto {
     description:
       'A Nigerian number; spaces and dashes are removed and `+234` is ' +
       'stored as `0`.',
-    example: '0911 350 0003',
+    example: '0911 350 0004',
   })
   @Transform(({ value }) => stripPhone(value))
   @ValidateIf(isSent)
@@ -199,7 +199,10 @@ export class UpdateBusinessRequest extends VersionedWriteDto {
       'the stored one. `{}` clears them.',
     type: 'object',
     additionalProperties: { type: 'string' },
-    example: { instagram: 'https://www.instagram.com/chefnoroculinary' },
+    example: {
+      instagram: 'https://www.instagram.com/cnc_dining',
+      x: 'https://x.com/cnc_dining',
+    },
   })
   @ValidateIf(isSent)
   @Validate(SocialLinksShape)

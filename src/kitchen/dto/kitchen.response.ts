@@ -61,8 +61,9 @@ export class KitchenEntryResponse {
 
 /**
  * `GET /staff/kitchen/recipes/:docketRef`: the recipe lines for a docket's
- * latest revision, so the kitchen types what it used beside each recipe
- * amount (the founder's fixes of 2026-12-18).
+ * latest revision. The staff app starts the entry from these amounts, so a
+ * normal plate needs no typing (the founder's fixes of 2026-12-28); saving
+ * is still the kitchen's own act, in their name.
  */
 export class KitchenRecipeResponse {
   @ApiProperty({ example: 'KOT-CNCR-000001' }) docketRef!: string;

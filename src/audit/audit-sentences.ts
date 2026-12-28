@@ -92,6 +92,7 @@ const LABELS: Readonly<Record<string, string>> = {
   'reservation.change': 'Reservation Changed',
   'kitchen.save': 'Kitchen Record Saved',
   'kitchen.close': 'Kitchen Record Closed',
+  'kitchen.return': 'Kitchen Stock Returned',
   'mapping.save': 'Recipe Saved',
   'online.paid': 'Paid Online',
   'online.status': 'Status Changed',
@@ -178,7 +179,7 @@ function words(name: string): string {
  * (C8 review), kept for the audit read's join, not for staff to read.
  */
 const HIDE =
-  /^(id|history|at|createdAt|updatedAt|version|sessionVersion|sessionId|singleton|qrToken|passwordHash|tokenHash|codeHash|photo|hasPhoto|confirmed|revision|vat|lines|items|seq)$/;
+  /^(id|history|at|createdAt|updatedAt|version|sessionVersion|sessionId|singleton|qrToken|passwordHash|tokenHash|codeHash|photo|hasPhoto|confirmed|revision|vat|lines|items|stockReturned|seq)$/;
 
 /** Money is every `*Kobo` field (A5). */
 const MONEY = /Kobo$/;
@@ -379,6 +380,16 @@ export function describeChange(
     JSON.stringify(b.lines) !== JSON.stringify(a.lines)
   ) {
     out.push(`Lines updated (${a.lines.length}).`);
+  }
+
+  // Kitchen stock a cancelled or voided item put back (`kitchen.return`).
+  if (Array.isArray(a.stockReturned)) {
+    out.push(
+      `Put back in the kitchen: ${a.stockReturned
+        .filter(isObject)
+        .map((line) => `${String(line.item)} × ${String(line.qty)}`)
+        .join(', ')}.`,
+    );
   }
 
   if (out.length > 0) return out;

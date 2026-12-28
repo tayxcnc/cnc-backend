@@ -27,14 +27,14 @@ export const CAPACITY_MESSAGE = 'Choose a position with enough capacity.';
 export const FUTURE_TIME_MESSAGE = 'Select a future reservation time.';
 
 /**
- * `reservation.create`: a Confirmed or Checked In booking's hold meets
- * this one's (409). Answered from the check, and from the exclusion
- * constraint `Reservation_tableId_window_excl` when two bookings race.
- * Since the founder's correction #6 of 2026-12-10 a booking holds its
- * table from its time for 3 hours, not the whole date.
+ * `reservation.create`: a Confirmed or Checked In booking holds the table
+ * at this one's time (409). Answered from the check, and from the exclusion
+ * constraint `Reservation_tableId_window_excl` behind it. A booking holds
+ * its table from 30 minutes before its time (the founder's new fixes of
+ * 2026-12-28) to 3 hours after it (correction #6 of 2026-12-10).
  */
 export const ALREADY_RESERVED_MESSAGE =
-  'This position is already reserved within 3 hours of that time. A booking holds its table from its time for 3 hours.';
+  'This position is already reserved at that time. A booking holds its table from 30 minutes before its time to 3 hours after.';
 
 /**
  * The same clash for a booking made from the website or the app (409,

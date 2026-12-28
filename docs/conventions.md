@@ -520,7 +520,9 @@ They are here so the first card that builds it starts from the rule.
   flag by literal name.** The remote-database check then runs before any
   connection in every seed, and a new seed cannot forget it. Today:
   `CNC_SEED_DATA_ALLOW_REMOTE` (`npm run db:seed`),
-  `CNC_SEED_OWNER_ALLOW_REMOTE` (`npm run db:seed:owner`) and
+  `CNC_SEED_OWNER_ALLOW_REMOTE` (`npm run db:seed:owner`),
+  `CNC_SEED_CLEAR_ALLOW_REMOTE` (`npm run db:clear:trading`, which clears
+  the test orders, waste and stock data) and
   `CNC_SEED_THUMBS_ALLOW_REMOTE` (`npm run media:backfill-thumbs`, the
   menu thumbnail backfill, which writes rows too and so takes the same
   check and a flag of its own).
@@ -532,7 +534,10 @@ They are here so the first card that builds it starts from the rule.
   category, department and availability. A seed that silently picked one of
   two prices would be setting a price, which is the founder's decision (Q7),
   not a script's. The copies are not edited to change the menu: after the
-  first seed, the menu changes in the staff app.
+  first seed, the menu changes in the staff app. The one exception is the
+  founder's fixes of 2026-12-28 (migration `20261228120000_founder_fixes`):
+  the copies were changed to match the live menu, so that a new database, or
+  a second run of the seed, does not bring the pork dishes back.
 - **Every Bar menu item has its paired Bar stock item in the same write**,
   and the data seed checks it before committing: a Bar item left unpaired
   (a stock item already holding its name) rolls the whole run back with the
@@ -1738,8 +1743,9 @@ They are here so the first card that builds it starts from the rule.
 - **A kitchen comparison rule (`KitchenMapping`) carries no `version`; its
   save locks the dish's `MenuItem` row (`FOR UPDATE`) and replaces the whole
   rule.** A8 does not list it, and a rule is replaced, not edited, so the
-  last save wins; the lock stops two saves interleaving their portions. The
-  rule never fills in a kitchen entry or moves stock.
+  last save wins; the lock stops two saves interleaving their portions.
+  Saving a rule moves no stock. *Since the new fixes of 2026-12-28* the
+  kitchen's form starts from it, and it sets what a voided item puts back.
 - **A Store count's difference is valued per pack, through
   `stockValueAtKobo`; a Kitchen or Bar count's difference is in units**
   (from the C4 review, kept by Q25's answer). Valued as units, a Store
@@ -2970,10 +2976,13 @@ They are here so the first card that builds it starts from the rule.
   own note) binds the web and the app only too: Reception is the team those
   guests are sent to. Pure, so the time rules are unit-tested at fixed
   instants rather than waiting for a clock.
-- **A booking holds its table from its time for 3 hours, decided by the
-  exclusion constraint `Reservation_tableId_window_excl`, and its clash is
-  answered 409 with the domain's sentence, never 500** ("This position is
-  already reserved within 3 hours of that time…" for Reception, the
+- **A booking holds its table from 30 minutes before its time to 3 hours
+  after it, by `bookingHoldsAt`** (the new fixes of 2026-12-28; see that
+  section for why the constraint is narrower). *The rest of this rule
+  describes the 3-hour hold of 2026-12-10 it was built on.* The hold was
+  decided by the exclusion constraint `Reservation_tableId_window_excl`,
+  and its clash is answered 409 with the domain's sentence, never 500
+  ("This position is already reserved at that time…" for Reception, the
   website's "Someone has just taken this place…" online). *Changed by the
   founder's correction #6 of 2026-12-10*: until then the partial unique
   index `Reservation_tableId_businessDate_key` held the whole date, so a
@@ -4644,8 +4653,9 @@ Storekeeper; Manager and Owner keep the recorded balance and live variance).
   docket's latest revision it answers each Kitchen item the dishes' recipes
   name with the recipe amount × the dish's quantity, summed per item, in
   the recipes' order; the dishes with no recipe (`missing`); and the
-  docket's entry, if any. The screen lists those lines with empty boxes and
-  the recipe amount beside each, and the kitchen types what it used.
+  docket's entry, if any. The screen lists those lines with the recipe
+  amount filled in (since 2026-12-28; the boxes were empty before), and the
+  kitchen changes what was different.
   `kitchen.save` is unchanged: stock moves by what was typed, never by the
   recipe, because the recipe is what is expected and the entry what
   happened.
@@ -4668,7 +4678,8 @@ Storekeeper; Manager and Owner keep the recorded balance and live variance).
   under it. The screen hides the minus and remove buttons on such lines for
   everyone else; the API's refusal is what holds.
 - **A booking locks its table from its time for 3 hours, and not before
-  (`instantWindow`, `src/reception/reservation-rules.ts`).** A walk-in, a
+  (`instantWindow`, `src/reception/reservation-rules.ts`).** *Replaced on
+  2026-12-28 by `bookingHoldsAt`: from 30 minutes before.* A walk-in, a
   lock, today's floor, the overview and the website without a time are now
   checked against the instant now, where they were taken to stay 3 hours
   (`seatedWindow(now, now)`), which locked a table 3 hours before a 7pm
@@ -4692,6 +4703,75 @@ Storekeeper; Manager and Owner keep the recorded balance and live variance).
   is locked while the old photo is read and the new one written, so two
   uploads at once leave one photo and remove the other. The migration is
   `20261218120000_task_completion_photo`, applied live before the release.
+
+## The founder's new fixes of 2026-12-28
+
+One migration, `20261228140000_new_fixes`. It works with the backend it
+replaces, so it can run before the release.
+
+- **A booking keeps its table from 30 minutes before its time to 3 hours
+  after, for whoever arrives in that stretch (`bookingHoldsAt`,
+  `BOOKING_LEAD_MINUTES`).** This replaces `instantWindow` and the
+  symmetric 3 hours between two bookings, which with the website's
+  half-hour times took a table from 4:30pm for a 7pm booking. A walk-in,
+  a lock, today's floor, the website's plan and another booking's time all
+  ask the one function. It asks when the new guests arrive, not how long
+  they stay, so with a 7pm booking 6pm can still be booked, and Reception
+  sees the 7pm beside it. The order two bookings are made in therefore
+  matters: 6pm fits before an existing 7pm, but 7pm does not fit after an
+  existing 6pm, because the 6pm guests hold it for 3 hours.
+- **The exclusion constraint holds only the 30 minutes before each
+  booking's time**, because a constraint is symmetric and the rule is not.
+  The rule itself is `assertTableFree`, run under the table's advisory lock
+  (`lockTables`), which every booking command takes; the constraint is the
+  backstop for two bookings within half an hour of each other.
+- **A recipe line can belong to one option (`KitchenMapping.option`, `''`
+  for every option; `src/stock/recipe-rules.ts`).** A dish sold with an
+  option uses the lines for every option and the lines for that option. A
+  dish with no line for what was chosen is "Recipe required", never
+  guessed. Recipes saved before this count for every option until a manager
+  moves the line to its option, so rice stays on "with mash" until then.
+- **The kitchen's form starts from the recipe.** The API already answered
+  the amounts (`GET /staff/kitchen/recipes/:docketRef`); the staff app now
+  fills them in. `kitchen.save` is unchanged: stock moves by what the
+  kitchen saved, in their name, and a difference is flagged.
+- **A cancelled or voided item puts its kitchen stock back by itself
+  (`KitchenReturnsService`, `KITCHEN_RETURN`, audit `kitchen.return`).** The
+  approval is the one that was already there: only a Manager or the Owner
+  cancels a sent order or lowers a sent line. It runs inside
+  `DocketsService.write`, the one docket writer, so no path can cancel a
+  docket and forget the stock. A cancelled docket returns all the kitchen
+  recorded; a voided item returns its recipe amount, never more than was
+  recorded and never twice for one portion. A dish with no recipe has no
+  amount to return, so it stays flagged for the kitchen to correct. A
+  docket the kitchen has not recorded yet has nothing to return. Food that
+  was cooked and thrown away is recorded as waste, or the balance would
+  read high.
+- **`kitchen.save` reads the docket under a share lock on its order**, so a
+  first entry and a cancel at the same moment cannot leave stock taken for
+  a cancelled order.
+- **A bill carries who opened it (`openedById`, `openedByName`), and the
+  orders list answers `waiters`** (everyone who opened a bill in the
+  period, with `isActive` from Staff & Access), so the filter lists a
+  person who has since left.
+- **The recorded balance on a stock count is a manager's**: `count()`
+  answers no differences to anyone else.
+- **Stock items and recipes can be uploaded as CSV
+  (`src/stock/bulk-upload.service.ts`, managers only).** The template is
+  the current data, so it doubles as an export. The file is checked first
+  (`save=false`) and saved whole or not at all; each row's problem is named
+  with its row number. Rows match by name, nothing is deleted, and saving
+  the same file twice changes nothing. A dish in the recipe file has its
+  whole recipe replaced; a dish left blank is untouched. Bar items are
+  refused, because each is paired with its menu item.
+- **The seating is the founder's layout: 22 tables, 60 places.** B4, TDS5
+  and the Lounge's TS5 are `active = false`, not deleted, because old bills
+  and bookings point at them. The Diner's large-party threshold is 5, so
+  its four-place tables can be booked online.
+- **`npm run db:clear:trading` clears the test orders, waste and stock data
+  (`scripts/clear-test-trading.ts`)**: counts by default, clears with
+  `--apply`. A command, not a migration: a migration would run again on
+  every new database and could not show the counts first.
 
 ## Making changes to source files
 

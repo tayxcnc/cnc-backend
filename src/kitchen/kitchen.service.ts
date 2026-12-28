@@ -36,6 +36,7 @@ import type {
 } from './dto/kitchen.request';
 import type { DocketResponse } from '../orders/dto/order.response';
 import { readKitchenMappings } from '../stock/kitchen-mapping.service';
+import { recipeLinesFor } from '../stock/recipe-rules';
 import type {
   KitchenDayResponse,
   KitchenEntryPageResponse,
@@ -115,6 +116,7 @@ function crosscheckDocket(docket: DocketResponse): CrosscheckDocket {
     revision: docket.revision,
     items: docket.items.map((item) => ({
       menuItemId: item.menuItemId,
+      option: item.option,
       qty: item.qty,
     })),
   };
@@ -186,6 +188,14 @@ export class KitchenService {
     request: SaveKitchenEntryRequest,
     ipAddress: string,
   ): Promise<KitchenEntryResponse> {
+    // The order's row first, shared: a cancel or a voided item holds it while
+    // it returns the entry's stock, so a save waits and then reads the docket
+    // that cancel wrote, never the one it replaced.
+    await tx.$queryRaw`
+      SELECT o."id" FROM "Order" o
+       WHERE o."id" IN (SELECT d."orderId" FROM "Docket" d WHERE d."ref" = ${ref})
+         FOR SHARE`;
+
     const docket = await this.dockets.latestByRef(tx, ref);
 
     if (docket === null) throw new NotFoundException(DOCKET_NOT_FOUND_MESSAGE);
@@ -540,10 +550,11 @@ export class KitchenService {
 
   /**
    * `GET /staff/kitchen/recipes/:docketRef`: the recipe lines for the
-   * docket's latest revision (each recipe amount × the dish's quantity,
-   * summed per Kitchen item), the dishes with no recipe, and the docket's
-   * entry when there is one (the founder's fixes of 2026-12-18). The
-   * screen lists the lines with an empty box beside each recipe amount.
+   * docket's latest revision (each recipe amount for the option chosen × the
+   * dish's quantity, summed per Kitchen item), the dishes with no recipe,
+   * and the docket's entry when there is one (the founder's fixes of
+   * 2026-12-18). The screen fills these amounts in, so a normal plate needs
+   * no typing (the founder's new fixes of 2026-12-28).
    */
   async recipe(refText: string): Promise<KitchenRecipeResponse> {
     const ref = normaliseDocketRef(refText);
@@ -559,8 +570,17 @@ export class KitchenService {
     const missing = [
       ...new Set(
         docket.items
-          .filter((item) => !rules.has(item.menuItemId))
-          .map((item) => item.name),
+          .filter(
+            (item) =>
+              recipeLinesFor(rules.get(item.menuItemId), item.option) ===
+              undefined,
+          )
+          .map((item) =>
+            // The option is named only when other options of the dish have a recipe.
+            rules.has(item.menuItemId) && item.option !== ''
+              ? `${item.name} (${item.option})`
+              : item.name,
+          ),
       ),
     ];
     const entry = await this.prisma.kitchenEntry.findUnique({
