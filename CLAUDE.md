@@ -95,6 +95,7 @@ Every entry below is a pointer, not a rule. Read the named section of
 | Branches, merges, PRs, commit identity, hooks, attribution | Git and workflow |
 | Local Postgres, the proxy port, secret handling, clean clones | Local environment |
 | What may be called verified | Verification |
+| The founder's new fixes of 2026-12-28: the 30-minute booking lead (`bookingHoldsAt`), recipes by option, cancelled and voided stock put back, waiters on bills, the CSV uploads, the seating layout, `npm run db:clear:trading` | The founder's new fixes of 2026-12-28 |
 | The founder's fixes of 2026-12-18: Recipes (the docket's recipe lines, `differs` on every kitchen entry), sent lines lowered by managers only, the booking hold from its time (`instantWindow`, `nextBookingTime`), the task completion photo | The founder's fixes of 2026-12-18 |
 | The founder's corrections of 2026-12-10: overview money by role, the Awaiting Payment and Part Paid labels, the waste reasons, the 3-hour booking hold and its reminders (#6), the bill-occupied table and its release an hour after settling (#9), made drinks on kitchen dockets and off Bar stock (#2), stock quantities to 3 decimal places (`stock-qty.ts`, #3) | The founder's corrections of 2026-12-10 (and Reception for #6, #9) |
 

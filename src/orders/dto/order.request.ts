@@ -204,7 +204,15 @@ export class OrderListQuery extends PaginationQuery {
   tableId?: string;
 
   @ApiPropertyOptional({
-    description: 'Part of the order number, label or guest name, any case.',
+    description: 'Staff.id: the bills that staff member opened only.',
+  })
+  @OptionalText('openedById', ID_MAX_LENGTH)
+  openedById?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Part of the order number, label, guest name or the name of whoever ' +
+      'opened it, any case.',
   })
   @OptionalText('q', 120)
   q?: string;

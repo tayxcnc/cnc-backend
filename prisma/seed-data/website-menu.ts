@@ -15,6 +15,12 @@
  * Text is kept exactly as the source has it, typos included ("vinaigrett"),
  * because the seed's job is to move the menu, not to edit it; staff correct
  * copy in Menu & Prices.
+ *
+ * Edited once since, for the founder's fixes of 2026-12-28, so a new database
+ * is not seeded with dishes CNC has stopped selling: the three pork dishes
+ * are gone, the three new grill dishes are here as staff had already added
+ * them to the live menu, and the hash browns have no bacon. The migration
+ * `20261228120000_founder_fixes` does the same to a database seeded before.
  */
 
 export interface WebsiteChoice {
@@ -78,9 +84,9 @@ export const WEBSITE_MENU: readonly WebsiteCategory[] = [
       },
       {
         id: 'hash-browns-and-eggs-with-bacon',
-        name: 'Hash Browns & Eggs with Bacon',
+        name: 'Hash Browns & Eggs',
         price: 850000,
-        desc: 'Crisp golden potato cakes, eggs to your preference, streaky bacon',
+        desc: 'Crisp golden potato cakes, eggs to your preference',
         group: 'Eggs & Classics',
       },
       {
@@ -356,14 +362,6 @@ export const WEBSITE_MENU: readonly WebsiteCategory[] = [
         group: 'Gourmet Burgers',
       },
       {
-        id: 'the-sticky-hog',
-        name: 'The Sticky Hog',
-        price: 850000,
-        desc: 'Slow pork shoulder in hoisin-honey glaze, crunchy Asian slaw',
-        signature: true,
-        group: 'Gourmet Burgers',
-      },
-      {
         id: 'the-suya-burger',
         name: 'The Suya Burger',
         price: 850000,
@@ -427,18 +425,22 @@ export const WEBSITE_MENU: readonly WebsiteCategory[] = [
         desc: 'Beef, chicken, prawns and sausages, built to share',
       },
       {
-        id: 'sticky-bbq-pork-ribs',
-        name: 'Sticky BBQ Pork Ribs',
-        price: 1250000,
-        desc: 'Slow-cooked, then flame-lacquered in the sticky house BBQ, apple slaw',
-        signature: true,
+        id: 'dabino-glazed-goat-ribs',
+        name: 'Dabino Glazed Goat Ribs',
+        price: 1620000,
+        desc: 'Slow-cooked goat ribs, flame-lacquered in a sticky date (dabino) and tamarind glaze, apple slaw',
       },
       {
-        id: 'honey-suya-pork-skewers',
-        name: 'Honey Suya Pork Skewers',
-        price: 800000,
-        desc: 'Pork skewers marinated in suya spice and honey, char-grilled',
-        signature: true,
+        id: 'honey-suya-prawn-skewers',
+        name: 'Honey Suya Prawn Skewers',
+        price: 1170000,
+        desc: 'King prawns in suya spice and honey, char-grilled, with onion, tomato and lime',
+      },
+      {
+        id: 'smoked-guinea-fowl',
+        name: 'Smoked Guinea Fowl with Yaji Honey',
+        price: 1770000,
+        desc: 'Half guinea fowl, smoked then finished over the flame with a yaji and honey glaze, pepper relish',
       },
     ],
   },

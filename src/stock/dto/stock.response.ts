@@ -174,7 +174,9 @@ export class StockCountResponse {
   @ApiProperty({
     type: StockCountChangeResponse,
     isArray: true,
-    description: 'Only the items whose count differed; empty when none did.',
+    description:
+      'Only the items whose count differed; empty when none did, and ' +
+      'always empty for a Storekeeper, who is not shown recorded figures.',
   })
   changes!: StockCountChangeResponse[];
 }

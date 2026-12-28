@@ -19,6 +19,7 @@ import {
 } from './docket-items';
 import type { DocketListQuery } from './dto/docket.request';
 import type { DocketPageResponse, DocketResponse } from './dto/order.response';
+import { KitchenReturnsService } from './kitchen-returns.service';
 import { DOCKET_NOT_FOUND_MESSAGE } from './order-messages';
 
 type Tx = Prisma.TransactionClient;
@@ -73,13 +74,17 @@ export interface NewDocket {
  */
 @Injectable()
 export class DocketsService {
-  constructor(private readonly prisma: CncPrismaService) {}
+  constructor(
+    private readonly prisma: CncPrismaService,
+    private readonly returns: KitchenReturnsService,
+  ) {}
 
   /**
    * Write revision `revision` of an order's docket, inside the command's
    * transaction (whose order row is already locked, so two confirms cannot
    * both write one revision; the unique (`orderId`, `revision`) index
-   * refuses it if they ever did).
+   * refuses it if they ever did). A revision after the first also puts back
+   * the kitchen stock of what it took off (`KitchenReturnsService`).
    */
   async write(tx: Tx, docket: NewDocket): Promise<DocketResponse> {
     const row = await tx.docket.create({
@@ -103,6 +108,10 @@ export class DocketsService {
       },
       select: DOCKET_COLUMNS,
     });
+
+    // A later revision may have taken a dish off: what the kitchen recorded
+    // for it goes back to stock.
+    if (docket.revision > 1) await this.returns.forDocket(tx, docket);
 
     return this.toResponse(tx, row, docket.orderNumber);
   }

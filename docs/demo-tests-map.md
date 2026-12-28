@@ -18,7 +18,10 @@ assertions are split across two or three backend tests (one command each),
 all of them are listed, joined by `+`. Most ported tests keep the demo's
 title word for word.
 
-**Four demo rules were changed by the founder.** `domain.test.cjs`'s "a
+**Five demo rules were changed by the founder.** The new fixes of
+2026-12-28 put a cancelled order's kitchen stock back by itself, where the
+demo's kitchen cleared the cancelled docket by hand; and the seating
+layout became 22 tables and 60 places. `domain.test.cjs`'s "a
 booking keeps its table for the whole date until staff free it" was
 superseded by the corrections of 2026-12-10 (#6): a booking holds its
 table from its time for 3 hours. Its row points at the test of the new
@@ -65,7 +68,7 @@ run.
 
 | Suite | Demo test | Backend spec | Backend test |
 | :--- | :--- | :--- | :--- |
-| `domain.test.cjs` | supplied floor plans and complete food menu are retained | `test/seed.e2e-spec.ts` | "seeds two rooms with 23 tables and 58 places" + "seeds the 166 items as built: 79 Restaurant, 87 Bar, 11 with a choice, prices in kobo" |
+| `domain.test.cjs` | supplied floor plans and complete food menu are retained | `test/seed.e2e-spec.ts` | "seeds two rooms with 22 tables and 60 places" + "seeds the 166 items as built: 79 Restaurant, 87 Bar, 11 with a choice, prices in kobo" |
 | `domain.test.cjs` | restaurant and bar keep independent sequential references | `test/orders.e2e-spec.ts` | "restaurant and bar keep independent sequential references" |
 | `domain.test.cjs` | bar edits and payment handoff do not deduct stock; settlement deducts once | `test/order-payments.e2e-spec.ts` | "bar edits and payment handoff do not deduct stock; settlement deducts once" |
 | `domain.test.cjs` | payment handoff locks items until manager reopens with a reason | `test/order-payments.e2e-spec.ts` | "payment handoff locks items until manager reopens with a reason" |
@@ -74,7 +77,7 @@ run.
 | `domain.test.cjs` | midnight uses Lagos time and freezes yesterday items while allowing settlement | `test/c4-demo-ports.e2e-spec.ts` | "midnight uses Lagos time and freezes yesterday items while allowing settlement" |
 | `domain.test.cjs` | food confirm creates immutable full-list docket revisions without kitchen deduction | `test/orders.e2e-spec.ts` | "food confirm creates immutable full-list docket revisions without kitchen deduction" |
 | `domain.test.cjs` | unconfirmed food changes cannot proceed to payment | `test/order-payments.e2e-spec.ts` | "unconfirmed food changes cannot proceed to payment" |
-| `domain.test.cjs` | kitchen correction returns only removed portions, and can clear a cancelled docket | `test/kitchen.e2e-spec.ts` | "kitchen correction returns only removed portions, and can clear a cancelled docket" |
+| `domain.test.cjs` | kitchen correction returns only removed portions, and can clear a cancelled docket | `test/kitchen.e2e-spec.ts` | "kitchen correction returns only removed portions, and a cancelled order puts the rest back by itself" |
 | `domain.test.cjs` | duplicate manual kitchen docket is rejected | `test/kitchen.e2e-spec.ts` | "duplicate manual kitchen docket is rejected" |
 | `domain.test.cjs` | closed kitchen day and previous dates require logged manager corrections | `test/kitchen.e2e-spec.ts` | "closes the current day only, once, and a closed day needs logged manager corrections" + "a previous day’s docket needs a manager’s correction with a reason" |
 | `domain.test.cjs` | food settlement never repeats a kitchen deduction | `test/order-payments.e2e-spec.ts` | "food settlement never repeats a kitchen deduction" |
@@ -91,7 +94,7 @@ run.
 | `domain.test.cjs` | cancelling a reservation before arrival takes no deposit and records no refund | `test/reception.e2e-spec.ts` | "cancelling a reservation before arrival takes no deposit and records no refund" |
 | `domain.test.cjs` | a hold never marks a no show by itself; staff mark it after the booking time; occupied seating never expires | `test/reception.e2e-spec.ts` | "a hold never marks a no show by itself; staff mark it after the booking time" + "paid seating stays occupied until reception manually releases it" |
 | `domain.test.cjs` | settings default to the agreed delivery fees, no deposit and a 3 hour hold | `test/c4-demo-ports.e2e-spec.ts` | "settings default to the agreed delivery fees, no deposit and a 3 hour hold" |
-| `domain.test.cjs` | a booking keeps its table for the whole date until staff free it | `test/reception.e2e-spec.ts` | "a booking holds its table from its time for 3 hours, not the whole date (#6)" |
+| `domain.test.cjs` | a booking keeps its table for the whole date until staff free it | `test/reception.e2e-spec.ts` | "a booking holds its table from 30 minutes before its time to 3 hours after, not the whole date (#6; new fixes of 2026-12-28)" |
 | `domain.test.cjs` | check in stays open for the whole booking date | `test/reception.e2e-spec.ts` | "check in stays open for the whole booking date" |
 | `domain.test.cjs` | split settlement records exact component amounts | `test/order-payments.e2e-spec.ts` | "split settlement records exact component amounts" |
 | `domain.test.cjs` | a carried order may confirm its frozen items after midnight and then pay | `test/orders.e2e-spec.ts`, `test/c4-demo-ports.e2e-spec.ts` | "a carried order may confirm its frozen items after midnight, under its own date" + "midnight uses Lagos time and freezes yesterday items while allowing settlement" |

@@ -662,7 +662,7 @@ describe('Reception (e2e)', () => {
       ).toBe(1);
     });
 
-    it('a booking holds its table from its time for 3 hours, not the whole date (#6)', async () => {
+    it('a booking holds its table from 30 minutes before its time to 3 hours after, not the whole date (#6; new fixes of 2026-12-28)', async () => {
       const table = await newTable();
       const other = await newTable();
       const date = dayFromToday(2);
@@ -670,8 +670,8 @@ describe('Reception (e2e)', () => {
         guest({ tableId: table.id, businessDate: date, time: '10:00' }),
       );
 
-      // Inside the first booking's 3 hours, either side of it: refused.
-      for (const time of ['12:59', '08:00']) {
+      // From half an hour before the first booking to 3 hours after: refused.
+      for (const time of ['12:59', '10:00', '09:30']) {
         expect(
           messageOf(
             await book(
@@ -680,6 +680,12 @@ describe('Reception (e2e)', () => {
           ),
         ).toBe(ALREADY_RESERVED_MESSAGE);
       }
+
+      // Earlier than that it is still open to book; it took the table from
+      // 07:30 until the founder's new fixes.
+      await booked(
+        guest({ tableId: table.id, businessDate: date, time: '09:29' }),
+      );
 
       // From the moment its 3 hours end, the same table is free again.
       const later = await booked(
@@ -700,9 +706,10 @@ describe('Reception (e2e)', () => {
         ),
       ).toBe(ALREADY_RESERVED_MESSAGE);
 
+      // Cancelled, it holds nothing: the gap between the other two is free.
       await command(first.id, 'cancel', first.version).expect(200);
       await booked(
-        guest({ tableId: table.id, businessDate: date, time: '09:00' }),
+        guest({ tableId: table.id, businessDate: date, time: '12:29' }),
       );
 
       expect(
@@ -713,7 +720,7 @@ describe('Reception (e2e)', () => {
             status: ReservationStatus.CONFIRMED,
           },
         }),
-      ).toBe(2);
+      ).toBe(3);
     });
 
     it('a retried booking replays the first under its Idempotency-Key', async () => {
@@ -1338,7 +1345,31 @@ describe('Reception (e2e)', () => {
       ).toBe(ALREADY_ALLOCATED_MESSAGE);
     });
 
-    it('a table booked for later is free for a walk-in until the booking’s time, and the floor shows that time (fixes of 2026-12-18)', async () => {
+    it('a table booked within half an hour is kept for its guests: no walk-in, and Reserved on the floor (new fixes of 2026-12-28)', async () => {
+      const table = await newTable();
+      const away = watMinutesOfDay(new Date()) + 25;
+
+      await insertBooking(
+        table.id,
+        away < 1440 ? today() : dayFromToday(1),
+        away % 1440,
+      );
+
+      expect((await floor()).find((row) => row.id === table.id)?.status).toBe(
+        'RESERVED',
+      );
+      expect(
+        messageOf(
+          await allocate(table.id, {
+            status: TableSessionStatus.OCCUPIED,
+            guest: 'Walk-in',
+            party: 2,
+          }).expect(409),
+        ),
+      ).toBe(TABLE_RESERVED_MESSAGE);
+    });
+
+    it('a table booked for later is free for a walk-in until 30 minutes before, and the floor shows the booking’s time (fixes of 2026-12-18)', async () => {
       const table = await newTable();
       const now = watMinutesOfDay(new Date());
       // An hour away, within what were the 3 hours before it: on today's

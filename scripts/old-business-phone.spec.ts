@@ -7,7 +7,7 @@ import {
 
 /**
  * CNC's old business phone appears nowhere in the code (batch 2, section 2:
- * the number CNC shows is now 0911 350 0003).
+ * CNC moved to 0911 350 0003, and on 2026-12-28 to 0911 350 0004).
  *
  * The old number comes from `test/old-business-phone.ts`, held in pieces,
  * so this file never matches itself and the workspace's old-number search

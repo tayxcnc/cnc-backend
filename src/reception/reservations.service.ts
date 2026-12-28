@@ -73,6 +73,7 @@ import {
   arrivalProblem,
   bigPartyProblem,
   bookingStart,
+  bookingHoldsAt,
   bookingWindow,
   clockMinutes,
   clockText,
@@ -122,12 +123,11 @@ export interface BookingInput {
  * `checkin`, `cancel`, `noshow` and the new `change`, and Reception's
  * reads.
  *
- * A booking holds its table from its time for 3 hours (the founder's
- * correction #6 of 2026-12-10, replacing D20's whole date): two
- * overlapping holds on one table are refused by the exclusion constraint
- * `Reservation_tableId_window_excl`; the service checks first so the
- * demo's sentence comes in the demo's order, and maps the constraint's
- * refusal to the same sentence when two bookings race past the check.
+ * A booking holds its table from 30 minutes before its time (the founder's
+ * new fixes of 2026-12-28) to 3 hours after it (correction #6 of 2026-12-10,
+ * replacing D20's whole date). `assertTableFree` decides it under the
+ * table's lock; the exclusion constraint `Reservation_tableId_window_excl`
+ * is behind it, and its refusal maps to the same sentence.
  * Nothing ends a hold early but staff; an hour after its time an
  * unresolved booking is put on Reception's bell (`noShowReminders`).
  *
@@ -964,12 +964,13 @@ export class ReservationsService {
 
   /**
    * The demo's three holds on a table, in its order, for a booking at
-   * `startMinutes` on `businessDate` (the founder's correction #6: a
-   * booking holds its time plus 3 hours, not the date):
+   * `startMinutes` on `businessDate`:
    *
-   * 1. another Confirmed or Checked In booking whose hold meets this one's
-   *    (read from the day before to the day after, since a late hold runs
-   *    past midnight);
+   * 1. another Confirmed or Checked In booking that holds the table at that
+   *    time (`bookingHoldsAt`: from 30 minutes before its own time to 3
+   *    hours after, the founder's new fixes of 2026-12-28; read from the day
+   *    before to the day after, since a late hold runs past midnight). The
+   *    caller has locked the table, so two bookings cannot both pass;
    * 2. a Locked seating, whatever the date;
    * 3. guests seated now (or a bill's seating, #9) taken to stay into this
    *    booking's hold (`seatedWindow`: 3 hours from when they sat down, or
@@ -998,14 +999,7 @@ export class ReservationsService {
       select: { businessDate: true, startMinutes: true },
     });
 
-    if (
-      nearby.some((row) =>
-        windowsOverlap(
-          bookingWindow(row.businessDate, row.startMinutes),
-          wanted,
-        ),
-      )
-    ) {
+    if (nearby.some((row) => bookingHoldsAt(row, wanted.start))) {
       throw new ConflictException(holds.booked);
     }
 
@@ -1061,7 +1055,13 @@ export function holdMessages(source: ReservationSource): TableHoldMessages {
       };
 }
 
-/** The exclusion constraint that refuses two overlapping holds on one table (#6). */
+/**
+ * The exclusion constraint that refuses two bookings of one table within 30
+ * minutes of each other (#6; 3 hours until the founder's new fixes of
+ * 2026-12-28). The full rule depends on which booking came first, which a
+ * constraint cannot say, so `assertTableFree` decides under the table's lock
+ * and this is the last line behind it.
+ */
 export const BOOKING_WINDOW_CONSTRAINT = 'Reservation_tableId_window_excl';
 
 /**

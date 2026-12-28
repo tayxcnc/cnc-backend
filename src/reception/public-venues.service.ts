@@ -18,7 +18,6 @@ import {
 import { tableStatuses } from './floor-now';
 import {
   arrivalTimes,
-  bookingWindow,
   clockMinutes,
   publicTableStatus,
 } from './reservation-rules';
@@ -38,9 +37,9 @@ const PUBLIC_TABLE = {
  *
  * A table's state is Reception's floor rule (`tableStatuses`, plan §7.5)
  * on the same rows the floor reads, for the guest's arrival time when the
- * website sends one (the founder's correction #6: a booking holds 3 hours,
- * not the date), so the website and Reception never disagree about a
- * table, and the
+ * website sends one (a booking holds from 30 minutes before its time to 3
+ * hours after, not the date), so the website and Reception never disagree
+ * about a table, and the
  * arrival times are those the booking command accepts (`arrivalTimes`).
  * Nothing else leaves: no guest, booking, lock reason, bill or row id.
  * Tables staff have taken out of use are not listed.
@@ -114,10 +113,7 @@ export class PublicVenuesService {
       {
         now,
         businessDate,
-        window:
-          time === undefined
-            ? null
-            : bookingWindow(businessDate, clockMinutes(time)!),
+        arrivalMinutes: time === undefined ? null : clockMinutes(time)!,
       },
     );
     const week = await this.prisma.openingHoursDay.findMany({

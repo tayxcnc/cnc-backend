@@ -38,7 +38,10 @@ import { DOCKET_NOT_FOUND_MESSAGE } from '../src/orders/order-messages';
 import { CncPrismaService } from '../src/prisma/cnc-prisma.service';
 import { STALE_VERSION_MESSAGE } from '../src/prisma/optimistic-version';
 import { StockLedgerService } from '../src/stock/stock-ledger.service';
-import { insufficientStockMessage } from '../src/stock/stock-messages';
+import {
+  insufficientStockMessage,
+  MAPPING_OPTION_MESSAGE,
+} from '../src/stock/stock-messages';
 import { createTestApp } from './create-test-app';
 import {
   createIsolatedDatabase,
@@ -471,9 +474,11 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
       const changed = await setLine(first.bill, jollofId, 1, StaffRole.MANAGER);
       await confirm(changed);
 
+      // The change took one portion off the bill, so its stock went back and
+      // the entry moved on with it: one version for the return, one for this.
       const saved = (
         await save(StaffRole.KITCHEN, first.ref, {
-          version: entry.version,
+          version: entry.version + 1,
           lines: [{ stockItemId: riceId, qty: 1 }],
         }).expect(200)
       ).body as Entry;
@@ -482,7 +487,7 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
         revision: 2,
         businessDate: today(),
         orderNumber: first.bill.number,
-        version: entry.version + 1,
+        version: entry.version + 2,
       });
 
       const refusals: [Body, string][] = [
@@ -515,7 +520,7 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
       expect(messageOf(unknown)).toBe(DOCKET_NOT_FOUND_MESSAGE);
     });
 
-    it('kitchen correction returns only removed portions, and can clear a cancelled docket', async () => {
+    it('kitchen correction returns only removed portions, and a cancelled order puts the rest back by itself (new fixes of 2026-12-28)', async () => {
       const { bill, ref } = await sentBill(jollofId, 2);
       const entry = (
         await save(StaffRole.KITCHEN, ref, { lines: portions(2, 2) }).expect(
@@ -534,7 +539,16 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
       expect(await kitchenBalance(riceId)).toBe(rice + 1);
       expect(await kitchenBalance(chickenId)).toBe(chicken + 2);
 
-      // The bill is cancelled: the kitchen's paper gets an empty revision.
+      // Cancelling a sent order is a Manager's or the Owner's decision.
+      await request(server())
+        .post(`/api/v1/staff/orders/${bill.id}/cancel`)
+        .set(auth(StaffRole.WAITER))
+        .send({ version: bill.version, reason: 'Guest cancellation' })
+        .expect(403);
+      expect(await kitchenBalance(riceId)).toBe(rice + 1);
+
+      // The bill is cancelled: the kitchen's paper gets an empty revision,
+      // and what the kitchen recorded goes back on the shelf.
       const cancelled = await request(server())
         .post(`/api/v1/staff/orders/${bill.id}/cancel`)
         .set(auth(StaffRole.MANAGER))
@@ -543,20 +557,40 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
       expect(
         (cancelled.body as { docket: { revision: number } }).docket.revision,
       ).toBe(2);
-      expect((await rowFor(ref))?.status).toBe(
-        CrosscheckStatus.REVISION_MISMATCH,
-      );
-
-      const cleared = (
-        await save(StaffRole.KITCHEN, ref, {
-          version: corrected.version,
-          lines: [],
-        }).expect(200)
-      ).body as Entry;
-      expect(cleared.lines).toEqual([]);
-      expect(cleared.revision).toBe(2);
       expect(await kitchenBalance(riceId)).toBe(rice + 2);
       expect(await kitchenBalance(chickenId)).toBe(chicken + 2);
+
+      const cleared = await prisma.kitchenEntry.findUniqueOrThrow({
+        where: { docketRef: ref },
+      });
+      expect(cleared).toMatchObject({ lines: [], revision: 2 });
+
+      // A correction still open on the kitchen's tablet is refused, so the
+      // same stock cannot be put back twice.
+      expect(
+        messageOf(
+          await save(StaffRole.KITCHEN, ref, {
+            version: corrected.version,
+            lines: [],
+          }).expect(409),
+        ),
+      ).toBe(STALE_VERSION_MESSAGE);
+
+      const history = await request(server())
+        .get('/api/v1/staff/audit')
+        .query({ ref })
+        .set(auth(StaffRole.OWNER))
+        .expect(200);
+      expect(
+        (
+          history.body as {
+            data: { action: string; actionLabel: string; changes: string[] }[];
+          }
+        ).data.find((row) => row.action === 'kitchen.return'),
+      ).toMatchObject({
+        actionLabel: 'Kitchen Stock Returned',
+        changes: ['Put back in the kitchen: Rice × 1.'],
+      });
 
       const types = await prisma.stockMovement.findMany({
         where: { ref },
@@ -568,10 +602,151 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
           StockMovementType.KITCHEN_ENTRY,
           StockMovementType.KITCHEN_CORRECTION,
           StockMovementType.KITCHEN_CORRECTION,
-          StockMovementType.KITCHEN_CORRECTION,
+          StockMovementType.KITCHEN_RETURN,
         ].sort(),
       );
       expect((await rowFor(ref))?.status).toBe(CrosscheckStatus.MATCHED);
+    });
+
+    it('a voided portion puts back its recipe amount once the change is sent, and leaves the extras recorded for the rest', async () => {
+      const { bill, ref } = await sentBill(jollofId, 3);
+      // One plate took an extra piece of chicken.
+      await save(StaffRole.KITCHEN, ref, { lines: portions(3, 4) }).expect(200);
+      const rice = await kitchenBalance(riceId);
+      const chicken = await kitchenBalance(chickenId);
+
+      // A Waiter cannot take off what the kitchen has been sent.
+      await request(server())
+        .put(`/api/v1/staff/orders/${bill.id}/lines`)
+        .set(auth(StaffRole.WAITER))
+        .send({ version: bill.version, menuItemId: jollofId, qty: 2 })
+        .expect(403);
+
+      const voided = await setLine(bill, jollofId, 2, StaffRole.MANAGER);
+      expect(await kitchenBalance(riceId)).toBe(rice);
+
+      const sent = await confirm(voided);
+      expect(await kitchenBalance(riceId)).toBe(rice + 1);
+      expect(await kitchenBalance(chickenId)).toBe(chicken + 1);
+      const entry = await prisma.kitchenEntry.findUniqueOrThrow({
+        where: { docketRef: ref },
+      });
+      expect(entry).toMatchObject({
+        lines: portions(2, 3),
+        revision: 2,
+      });
+      // The extra piece is still there to see.
+      expect((await rowFor(ref))?.status).toBe(
+        CrosscheckStatus.QUANTITY_MISMATCH,
+      );
+
+      // A plate added later is the kitchen's to record; nothing moves.
+      await confirm(await setLine(sent.bill, jollofId, 3));
+      expect(await kitchenBalance(riceId)).toBe(rice + 1);
+      expect((await rowFor(ref))?.status).toBe(
+        CrosscheckStatus.REVISION_MISMATCH,
+      );
+    });
+
+    it('a cancel and the kitchen’s first entry at once: the stock ends where it began', async () => {
+      const { bill, ref } = await sentBill(jollofId, 2);
+      const rice = await kitchenBalance(riceId);
+
+      const [entered, cancelled] = await Promise.all([
+        save(StaffRole.KITCHEN, ref, { lines: portions(2, 2) }),
+        request(server())
+          .post(`/api/v1/staff/orders/${bill.id}/cancel`)
+          .set(auth(StaffRole.MANAGER))
+          .send({ version: bill.version, reason: 'Guest cancellation' }),
+      ]);
+
+      expect(cancelled.status).toBe(200);
+      expect(entered.status).toBe(200);
+
+      const entry = await prisma.kitchenEntry.findUniqueOrThrow({
+        where: { docketRef: ref },
+      });
+      // Either the entry came first and was put back, or it was recorded
+      // against the cancellation itself, where the kitchen can see that.
+      expect(entry.revision).toBe(2);
+      expect(await kitchenBalance(riceId)).toBe(
+        (entry.lines as unknown[]).length === 0 ? rice : rice - 2,
+      );
+    });
+
+    it('takes stock by the option chosen: chicken with mash uses no rice (new fixes of 2026-12-28)', async () => {
+      const harissa = await prisma.menuItem.create({
+        data: {
+          slug: 'harissa',
+          department: Department.RESTAURANT,
+          menuCategoryId: (
+            await prisma.menuCategory.findUniqueOrThrow({
+              where: { slug: 'kitchen-food' },
+            })
+          ).id,
+          staffCategoryId: (
+            await prisma.staffCategory.findFirstOrThrow({
+              where: { name: 'Kitchen food' },
+            })
+          ).id,
+          name: 'Coconut Harissa Chicken',
+          priceKobo: 900000,
+          choiceLabel: 'Side',
+          choiceOptions: ['Rice', 'Mash'],
+        },
+      });
+      const recipe = (lines: Body[]) =>
+        request(server())
+          .put(`/api/v1/staff/kitchen-mappings/${harissa.id}`)
+          .set(auth(StaffRole.MANAGER))
+          .send({ lines });
+
+      expect(
+        messageOf(
+          await recipe([
+            { stockItemId: riceId, option: 'Chips', qty: 1 },
+          ]).expect(400),
+        ),
+      ).toBe(MAPPING_OPTION_MESSAGE);
+      await recipe([
+        { stockItemId: chickenId, qty: 1 },
+        { stockItemId: riceId, option: 'Rice', qty: 1 },
+        { stockItemId: plantainId, option: 'Mash', qty: 2 },
+      ]).expect(200);
+
+      const opened = (
+        await request(server())
+          .post('/api/v1/staff/orders')
+          .set(auth(StaffRole.WAITER))
+          .set('Idempotency-Key', randomUUID())
+          .send({ department: Department.RESTAURANT })
+          .expect(201)
+      ).body as Bill;
+      const withMash = (
+        await request(server())
+          .put(`/api/v1/staff/orders/${opened.id}/lines`)
+          .set(auth(StaffRole.WAITER))
+          .send({
+            version: opened.version,
+            menuItemId: harissa.id,
+            option: 'Mash',
+            qty: 2,
+          })
+          .expect(200)
+      ).body as Bill;
+      const { ref } = await confirm(withMash);
+      const form = await request(server())
+        .get(`/api/v1/staff/kitchen/recipes/${ref}`)
+        .set(auth(StaffRole.KITCHEN))
+        .expect(200);
+
+      expect(form.body).toMatchObject({
+        lines: [
+          { stockItemId: chickenId, qty: 2 },
+          { stockItemId: plantainId, qty: 4 },
+        ],
+        missing: [],
+      });
     });
 
     it('duplicate manual kitchen docket is rejected', async () => {
@@ -869,7 +1044,9 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
       ).body as Entry;
       expect((await rowFor(ref))?.status).toBe(CrosscheckStatus.MATCHED);
 
-      await confirm(await setLine(bill, jollofId, 1, StaffRole.MANAGER));
+      // More food than the kitchen recorded: nothing to put back, so the
+      // entry stays on the docket it was recorded for.
+      await confirm(await setLine(bill, jollofId, 3, StaffRole.MANAGER));
       expect(await rowFor(ref)).toMatchObject({
         revision: 2,
         kitchenRevision: 1,
@@ -883,8 +1060,8 @@ describe('Kitchen entries, close day and crosscheck (e2e)', () => {
       const row = await rowFor(ref);
       expect(row?.status).toBe(CrosscheckStatus.QUANTITY_MISMATCH);
       expect(row?.expected).toEqual([
-        { stockItemId: riceId, stockItemName: 'Rice', qty: 1 },
-        { stockItemId: chickenId, stockItemName: 'Chicken', qty: 1 },
+        { stockItemId: riceId, stockItemName: 'Rice', qty: 3 },
+        { stockItemId: chickenId, stockItemName: 'Chicken', qty: 3 },
       ]);
       expect(row?.actual).toEqual([
         { stockItemId: riceId, stockItemName: 'Rice', qty: 1 },

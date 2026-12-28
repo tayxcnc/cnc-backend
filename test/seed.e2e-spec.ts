@@ -135,7 +135,7 @@ describe('seeds (e2e)', () => {
         settings: 1,
         business: 1,
         venues: 2,
-        tables: 23,
+        tables: 22,
         menuCategories: 12,
         staffCategories: 25,
         menuItems: 166,
@@ -154,7 +154,7 @@ describe('seeds (e2e)', () => {
         settings: { created: 0, present: 1 },
         business: { created: 0, present: 1 },
         venues: { created: 0, present: 2 },
-        tables: { created: 0, present: 23 },
+        tables: { created: 0, present: 22 },
         menuCategories: { created: 0, present: 12 },
         staffCategories: { created: 0, present: 25 },
         menuItems: { created: 0, present: 166 },
@@ -184,7 +184,7 @@ describe('seeds (e2e)', () => {
       });
     });
 
-    it('seeds two rooms with 23 tables and 58 places', async () => {
+    it('seeds two rooms with 22 tables and 60 places', async () => {
       const venues = await prisma.venue.findMany({
         where: { slug: { in: venueSlugs } },
         include: { tables: true },
@@ -192,14 +192,14 @@ describe('seeds (e2e)', () => {
       });
 
       expect(venues.map((venue) => [venue.slug, venue.bigParty])).toEqual([
-        ['dining', 4],
+        ['dining', 5],
         ['lounge', 5],
       ]);
 
       const tables = venues.flatMap((venue) => venue.tables);
 
-      expect(tables).toHaveLength(23);
-      expect(tables.reduce((sum, table) => sum + table.capacity, 0)).toBe(58);
+      expect(tables).toHaveLength(22);
+      expect(tables.reduce((sum, table) => sum + table.capacity, 0)).toBe(60);
     });
 
     it('seeds the 12 customer categories and the 25 staff categories', async () => {

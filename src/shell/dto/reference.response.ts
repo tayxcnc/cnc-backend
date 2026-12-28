@@ -150,6 +150,12 @@ export class ReferenceKitchenMappingLineResponse {
   @ApiProperty({ description: 'StockItem.id of a Kitchen item.' })
   stockItemId!: string;
 
+  @ApiProperty({
+    example: 'Mash',
+    description: 'Blank when every serving uses the item.',
+  })
+  option!: string;
+
   @ApiProperty({ example: 1 })
   qty!: number;
 }

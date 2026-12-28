@@ -1,4 +1,8 @@
-import { roundQty } from '../common/stock-qty';
+import {
+  expectedPortions,
+  type RecipeDish,
+  type RecipeLine,
+} from '../stock/recipe-rules';
 import type { KitchenLine } from './kitchen-rules';
 
 /**
@@ -28,8 +32,8 @@ export interface CrosscheckDocket {
   orderNumber: string;
   businessDate: string;
   revision: number;
-  /** The docket's dishes: a cancellation docket has none. */
-  items: readonly { menuItemId: string; qty: number }[];
+  /** The docket's dishes and their options: a cancellation docket has none. */
+  items: readonly RecipeDish[];
 }
 
 /** A kitchen entry, as the crosscheck reads it. */
@@ -67,21 +71,21 @@ export interface CrosscheckRow {
  * 1. no entry: Missing kitchen entry;
  * 2. the entry belongs to another order: Reference mismatch;
  * 3. the entry was recorded against another revision: Revision mismatch;
- * 4. a dish on the docket has no rule: Mapping required (a dish without a
- *    rule is flagged, never passed);
+ * 4. a dish on the docket has no rule for the option chosen: Mapping
+ *    required (a dish without a rule is flagged, never passed);
  * 5. any portion's expected and recorded quantities differ: Quantity
  *    mismatch;
  * 6. otherwise Matched.
  *
- * Expected portions are each rule's quantity × the dish's quantity, summed
- * per portion. A cancellation docket expects nothing, so it matches only
+ * Expected portions are each rule's quantity × the dish's quantity, for the
+ * lines every serving uses and the chosen option's own, summed per portion. A cancellation docket expects nothing, so it matches only
  * an entry the kitchen cleared. Refs are compared without regard to case,
  * as the demo compares them.
  */
 export function crosscheck(
   dockets: readonly CrosscheckDocket[],
   entries: readonly CrosscheckEntry[],
-  rules: ReadonlyMap<string, readonly KitchenLine[]>,
+  rules: ReadonlyMap<string, readonly RecipeLine[]>,
 ): CrosscheckRow[] {
   const byRef = new Map(
     entries.map((entry) => [entry.docketRef.toUpperCase(), entry]),
@@ -89,28 +93,10 @@ export function crosscheck(
 
   const rows = dockets.map((docket): CrosscheckRow => {
     const entry = byRef.get(docket.ref.toUpperCase());
-    const expected = new Map<string, number>();
-    let unmapped = false;
-
-    for (const item of docket.items) {
-      const rule = rules.get(item.menuItemId);
-
-      if (rule === undefined) {
-        unmapped = true;
-        continue;
-      }
-
-      for (const portion of rule) {
-        // Portions take decimals (the founder's correction #3), so the sum
-        // is rounded to three places before it is compared.
-        expected.set(
-          portion.stockItemId,
-          roundQty(
-            (expected.get(portion.stockItemId) ?? 0) + portion.qty * item.qty,
-          ),
-        );
-      }
-    }
+    const { portions: expected, unmapped } = expectedPortions(
+      docket.items,
+      rules,
+    );
 
     const actual = entry?.lines ?? [];
     const recorded = (id: string) =>
@@ -126,7 +112,7 @@ export function crosscheck(
       status = CrosscheckStatus.REFERENCE_MISMATCH;
     } else if (entry.revision !== docket.revision) {
       status = CrosscheckStatus.REVISION_MISMATCH;
-    } else if (unmapped) status = CrosscheckStatus.MAPPING_REQUIRED;
+    } else if (unmapped.length > 0) status = CrosscheckStatus.MAPPING_REQUIRED;
     else if (mismatch) status = CrosscheckStatus.QUANTITY_MISMATCH;
 
     return {

@@ -189,6 +189,7 @@ export class ShellService {
           menuItemId: item.id,
           lines: (kitchenMappings.get(item.id) ?? []).map((line) => ({
             stockItemId: line.stockItemId,
+            option: line.option,
             qty: line.qty,
           })),
         })),

@@ -363,7 +363,7 @@ export class OverviewService {
     const statuses = await tableStatuses(
       this.prisma,
       tables.map((table) => table.id),
-      { now, businessDate: watToday(now), window: null },
+      { now, businessDate: watToday(now), arrivalMinutes: null },
     );
     const occupancy = {
       occupied: [...statuses.values()].filter((status) => status === 'OCCUPIED')

@@ -86,11 +86,19 @@ export function bookingStart(businessDate: Date, startMinutes: number): Date {
 /**
  * How long a booking holds its table from its time: 3 hours (the founder's
  * correction #6 of 2026-12-10: "locked for the booked time plus 3 hours",
- * so a 7pm booking no longer blocks lunch). The migration's exclusion
- * constraint `Reservation_tableId_window_excl` writes the same 180; a change
- * to one is a change to both.
+ * so a 7pm booking no longer blocks lunch).
  */
 export const BOOKING_HOLD_MINUTES = 180;
+
+/**
+ * How long before its time a booking starts holding its table: 30 minutes
+ * (the founder's new fixes of 2026-12-28). Until then another booking had to
+ * be 3 hours clear on either side, so with the website's half-hour times a
+ * 7pm booking took the table from 4:30pm; and a walk-in was seated up to the
+ * booked minute. The exclusion constraint `Reservation_tableId_window_excl`
+ * writes the same 30; a change to one is a change to both.
+ */
+export const BOOKING_LEAD_MINUTES = 30;
 
 /**
  * How long after its time a booking neither checked in nor cancelled is
@@ -122,8 +130,7 @@ export function bookingWindow(
 /**
  * The hold guests seated at `since` are taken to have, as a booking at
  * that time would: `BOOKING_HOLD_MINUTES`, or until `now` when they have
- * stayed longer. A walk-in checked against the bookings, and a booking
- * checked against the guests seated now, both use it.
+ * stayed longer. A booking is checked against the guests seated now by it.
  */
 export function seatedWindow(since: Date, now: Date): HoldWindow {
   return {
@@ -138,16 +145,28 @@ export function seatedWindow(since: Date, now: Date): HoldWindow {
 }
 
 /**
- * The instant `now` as a hold: what a walk-in, today's floor and the
- * website without a time are checked against (the founder's fixes of
- * 2026-12-18). A booking locks its table from its time for
- * `BOOKING_HOLD_MINUTES`; before its time the table is free for walk-ins,
- * and Reception sees the booking's time on the floor. Until then a walk-in
- * was taken to stay 3 hours (`seatedWindow(now, now)`), which locked the
- * table 3 hours before a booking.
+ * Whether a booking keeps its table from anyone arriving at `arrival`: from
+ * `BOOKING_LEAD_MINUTES` before its time to `BOOKING_HOLD_MINUTES` after it.
+ *
+ * The one test for a walk-in now, today's floor, the website's plan and
+ * another booking's time, so none of them can disagree. It asks only when
+ * the new guests arrive, not how long they stay: a table booked for 19:00
+ * can still be booked for 18:00, and Reception sees the 19:00 beside it (the
+ * founder's new fixes of 2026-12-28).
  */
-export function instantWindow(now: Date): HoldWindow {
-  return { start: now, end: new Date(now.getTime() + 1) };
+export function bookingHoldsAt(
+  booking: { businessDate: Date; startMinutes: number },
+  arrival: Date,
+): boolean {
+  const { start, end } = bookingWindow(
+    booking.businessDate,
+    booking.startMinutes,
+  );
+
+  return (
+    arrival.getTime() >= start.getTime() - BOOKING_LEAD_MINUTES * MINUTE_MS &&
+    arrival.getTime() < end.getTime()
+  );
 }
 
 /** Whether two holds share any instant (touching ends do not). */

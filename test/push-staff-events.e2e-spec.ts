@@ -708,7 +708,7 @@ describe('Staff pushes (e2e)', () => {
     });
 
     it('holds Reception’s push for a booking for today until the window opens', async () => {
-      const made = await bookToday('B4', '13:00');
+      const made = await bookToday('THS2', '13:00');
       const [held] = await prisma.pushMessage.findMany({
         where: { topic: { startsWith: `arrival:${made.id}:` } },
       });

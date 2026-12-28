@@ -138,9 +138,9 @@ describe('C4 core schema (e2e)', () => {
       (error: unknown) => error,
     );
 
-  // The founder's correction #6 of 2026-12-10: a booking holds its table
-  // from its time for 3 hours, by `Reservation_tableId_window_excl`.
-  describe('one active booking per table per 3-hour window', () => {
+  // The founder's new fixes of 2026-12-28: a booking holds its table from 30
+  // minutes before its time, by `Reservation_tableId_window_excl`.
+  describe('no two active bookings of a table within 30 minutes', () => {
     let day = 0;
 
     /** A date of its own for each test, so they never meet. */
@@ -173,38 +173,40 @@ describe('C4 core schema (e2e)', () => {
     const isWindowClash = (error: unknown) =>
       isExclusionViolation(error, BOOKING_WINDOW_CONSTRAINT);
 
-    it('refuses a second confirmed booking whose 3 hours meet the first, by the window constraint', async () => {
+    it('refuses a second confirmed booking within 30 minutes of the first, by the window constraint', async () => {
       const date = nextDate();
       await booking(date);
 
-      const clash = await failureOf(booking(date, undefined, 720 + 179));
+      const clash = await failureOf(booking(date, undefined, 720 + 29));
 
       expect(clash).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
       expect(isWindowClash(clash)).toBe(true);
     });
 
-    it('takes a second booking of the table from the moment the first one’s 3 hours end', async () => {
+    // The 3 hours after a booking depend on which came first, so the API
+    // refuses those (reception.e2e-spec.ts); the constraint cannot.
+    it('leaves the rest of the hold to the API: 30 minutes apart passes, 29 before does not', async () => {
       const date = nextDate();
       await booking(date);
 
-      await expect(booking(date, undefined, 720 + 180)).resolves.toMatchObject({
+      await expect(booking(date, undefined, 720 + 30)).resolves.toMatchObject({
         status: ReservationStatus.CONFIRMED,
       });
       expect(
-        isWindowClash(await failureOf(booking(date, undefined, 720 - 179))),
+        isWindowClash(await failureOf(booking(date, undefined, 720 - 29))),
       ).toBe(true);
     });
 
-    it('carries a late hold past midnight into the next date', async () => {
+    it('carries a late booking past midnight into the next date', async () => {
       const date = nextDate();
-      await booking(date, undefined, 23 * 60);
+      await booking(date, undefined, 23 * 60 + 45);
 
       const nextDay = new Date(date.getTime() + 24 * 60 * 60 * 1000);
 
       expect(
-        isWindowClash(await failureOf(booking(nextDay, undefined, 60))),
+        isWindowClash(await failureOf(booking(nextDay, undefined, 14))),
       ).toBe(true);
-      await expect(booking(nextDay, undefined, 120)).resolves.toMatchObject({
+      await expect(booking(nextDay, undefined, 15)).resolves.toMatchObject({
         status: ReservationStatus.CONFIRMED,
       });
     });

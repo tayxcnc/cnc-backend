@@ -152,6 +152,7 @@ export class KitchenCrosscheckService {
       revision: row.revision,
       items: parseDocketItems(row.items).map((item) => ({
         menuItemId: item.menuItemId,
+        option: item.option,
         qty: item.qty,
       })),
     }));
