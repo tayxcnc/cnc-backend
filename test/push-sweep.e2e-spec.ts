@@ -210,7 +210,7 @@ describe('Push sweep (e2e)', () => {
 
       for (const [code, startMinutes] of [
         ['B3', 19 * 60],
-        ['B4', 13 * 60 + 30],
+        ['THS2', 13 * 60 + 30],
       ] as const) {
         await prisma.reservation.create({
           data: {

@@ -265,6 +265,16 @@ export class OrderSummaryResponse {
   tableCode!: string | null;
   @ApiProperty() label!: string;
   @ApiProperty() guest!: string;
+  @ApiProperty({ type: String, nullable: true })
+  openedById!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Who opened the bill, as the staff records name them now; null for a ' +
+      'website order.',
+  })
+  openedByName!: string | null;
   @ApiProperty({ example: '2026-10-21' }) businessDate!: string;
   @ApiProperty({ description: 'How many lines the bill has.' })
   lineCount!: number;
@@ -285,6 +295,16 @@ export class OrderFilterCountsResponse {
   @ApiProperty() previousDays!: number;
 }
 
+/** A staff member the bills can be filtered by. */
+export class OrderWaiterResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'False once their staff record is inactive.' })
+  isActive!: boolean;
+  @ApiProperty({ description: 'How many of the state’s bills they opened.' })
+  orders!: number;
+}
+
 /** `GET /staff/orders`. */
 export class OrderPageResponse {
   @ApiProperty({ type: OrderSummaryResponse, isArray: true })
@@ -299,4 +319,12 @@ export class OrderPageResponse {
       'whatever the query’s own filters.',
   })
   counts!: OrderFilterCountsResponse;
+  @ApiProperty({
+    type: OrderWaiterResponse,
+    isArray: true,
+    description:
+      'Everyone who opened one of the department’s bills in the query’s ' +
+      'state, whatever its other filters.',
+  })
+  waiters!: OrderWaiterResponse[];
 }

@@ -501,7 +501,13 @@ export class StockService {
       tx,
     );
 
-    return { location: request.location, changes };
+    // What was recorded is for the Manager and the Owner (the founder's new
+    // fixes of 2026-12-28): a Storekeeper counts blind, and is not told what
+    // the count found either. The audit row above keeps it for a manager.
+    return {
+      location: request.location,
+      changes: isManager(actor.role) ? changes : [],
+    };
   }
 
   /**

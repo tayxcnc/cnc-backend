@@ -99,7 +99,7 @@ export class PublicBusinessResponse {
 
   @ApiProperty({
     description: 'Digits only; each screen formats it.',
-    example: '09113500003',
+    example: '09113500004',
   })
   phone!: string;
 
@@ -120,10 +120,13 @@ export class PublicBusinessResponse {
 
   @ApiProperty({
     description:
-      'Network name to an https link; the seed sets instagram, other networks stay unset until supplied.',
+      'Network name to an https link; the seed sets instagram and x, other networks stay unset until supplied.',
     type: 'object',
     additionalProperties: { type: 'string' },
-    example: { instagram: 'https://www.instagram.com/chefnoroculinary' },
+    example: {
+      instagram: 'https://www.instagram.com/cnc_dining',
+      x: 'https://x.com/cnc_dining',
+    },
   })
   socialLinks!: Record<string, string>;
 }

@@ -9,6 +9,9 @@
  * The source's note: "Food: 79 dishes matched by name and price; three were
  * mapped by hand because staff names drop the variant. Drinks and slush
  * (bar-N) were generated from the owner's drinks and slush menus."
+ *
+ * The founder's fixes of 2026-12-28 dropped food-39, food-47 and food-48 (the
+ * pork dishes) and added food-80 to food-82. A dropped id is never reused.
  */
 
 export const STAFF_ID_MAP: {
@@ -54,7 +57,6 @@ export const STAFF_ID_MAP: {
     'food-36': 'ram-royale',
     'food-37': 'the-full-house',
     'food-38': 'the-maharaja',
-    'food-39': 'the-sticky-hog',
     'food-40': 'the-suya-burger',
     'food-41': 'ribeye-steak',
     'food-42': 'lamb-chops',
@@ -62,8 +64,9 @@ export const STAFF_ID_MAP: {
     'food-44': 'half-chicken',
     'food-45': 'whole-fish-croaker-or-catfish',
     'food-46': 'mixed-grill-platter',
-    'food-47': 'sticky-bbq-pork-ribs',
-    'food-48': 'honey-suya-pork-skewers',
+    'food-80': 'dabino-glazed-goat-ribs',
+    'food-81': 'honey-suya-prawn-skewers',
+    'food-82': 'smoked-guinea-fowl',
     'food-49': 'side-french-fries',
     'food-50': 'side-truffle-fries',
     'food-51': 'side-sweet-potato-fries',

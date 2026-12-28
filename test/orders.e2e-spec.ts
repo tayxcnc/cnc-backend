@@ -1049,6 +1049,77 @@ describe('Orders and dockets (e2e)', () => {
       expect(await numbers({ state: 'SETTLED' })).toEqual([]);
     });
 
+    it('names who opened each bill, and filters and searches by them (new fixes of 2026-12-28)', async () => {
+      const mine = await create(StaffRole.CASHIER, {
+        department: Department.RESTAURANT,
+      }).expect(201);
+      const { id } = mine.body as { id: string };
+      const opener = await prisma.staff.findFirstOrThrow({
+        where: { ordersOpened: { some: { id } } },
+        select: { id: true, name: true },
+      });
+      const page = (
+        await list(StaffRole.CASHIER, {
+          department: Department.RESTAURANT,
+          openedById: opener.id,
+          pageSize: '100',
+        }).expect(200)
+      ).body as Page<Summary & { openedById: string; openedByName: string }> & {
+        waiters: {
+          id: string;
+          name: string;
+          isActive: boolean;
+          orders: number;
+        }[];
+      };
+
+      expect(page.data.map((bill) => bill.id)).toContain(id);
+      for (const bill of page.data) {
+        expect(bill).toMatchObject({
+          openedById: opener.id,
+          openedByName: opener.name,
+        });
+      }
+
+      // The filter's list is everyone with an active bill, not this page's.
+      expect(page.waiters.length).toBeGreaterThan(1);
+      expect(page.waiters).toContainEqual({
+        ...opener,
+        isActive: true,
+        orders: page.total,
+      });
+
+      const found = (
+        await list(StaffRole.CASHIER, {
+          department: Department.RESTAURANT,
+          q: opener.name.toUpperCase(),
+          pageSize: '100',
+        }).expect(200)
+      ).body as Page<Summary>;
+      expect(found.data.map((bill) => bill.id)).toContain(id);
+
+      // Somebody who has left still answers for the bill they opened.
+      await prisma.staff.update({
+        where: { id: opener.id },
+        data: { isActive: false },
+      });
+      try {
+        const after = (
+          await list(StaffRole.OWNER, {
+            department: Department.RESTAURANT,
+          }).expect(200)
+        ).body as typeof page;
+        expect(after.waiters).toContainEqual(
+          expect.objectContaining({ id: opener.id, isActive: false }),
+        );
+      } finally {
+        await prisma.staff.update({
+          where: { id: opener.id },
+          data: { isActive: true },
+        });
+      }
+    });
+
     it('shows each bill’s money and the chip counts', async () => {
       const response = await list(StaffRole.CASHIER, {
         department: Department.RESTAURANT,

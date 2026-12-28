@@ -476,12 +476,22 @@ describe('Stock core (e2e)', () => {
         { stockItemId: b.id, counted: 8 },
       ]).expect(201);
 
+      // The Storekeeper counts blind: neither the recorded figure nor the
+      // difference comes back (new fixes of 2026-12-28).
       expect(response.body).toEqual({
+        location: StockLocation.STORE,
+        changes: [],
+      });
+      const managers = await count(StaffRole.MANAGER, StockLocation.STORE, [
+        { stockItemId: b.id, counted: 5 },
+      ]).expect(201);
+
+      expect(managers.body).toEqual({
         location: StockLocation.STORE,
         changes: [
           {
-            stockItemId: a.id,
-            name: a.name,
+            stockItemId: b.id,
+            name: b.name,
             recorded: 8,
             counted: 5,
             difference: -3,
@@ -489,11 +499,12 @@ describe('Stock core (e2e)', () => {
         ],
       });
       expect((await balanceOf(a.id, StockLocation.STORE)).qty).toBe(5);
+      // One for each item that differed; none for b's matching first count.
       expect(
         await prisma.stockMovement.count({
           where: { stockItemId: { in: [a.id, b.id] } },
         }),
-      ).toBe(before + 1);
+      ).toBe(before + 2);
 
       const movement = await prisma.stockMovement.findFirstOrThrow({
         where: { stockItemId: a.id },
@@ -507,7 +518,7 @@ describe('Stock core (e2e)', () => {
       });
 
       // 2.5 kg of rice is a count the founder asked for (correction #3).
-      const half = await count(StaffRole.STOREKEEPER, StockLocation.STORE, [
+      const half = await count(StaffRole.OWNER, StockLocation.STORE, [
         { stockItemId: a.id, counted: 2.5 },
       ]).expect(201);
       expect((half.body as { changes: unknown }).changes).toEqual([
@@ -1123,8 +1134,18 @@ describe('Stock core (e2e)', () => {
         menuItemSlug: dishSlug,
         menuItemName: `Stock Dish ${tag}`,
         lines: [
-          { stockItemId: rice.id, stockItemName: rice.name, qty: 1 },
-          { stockItemId: chicken.id, stockItemName: chicken.name, qty: 1 },
+          {
+            stockItemId: rice.id,
+            stockItemName: rice.name,
+            option: '',
+            qty: 1,
+          },
+          {
+            stockItemId: chicken.id,
+            stockItemName: chicken.name,
+            option: '',
+            qty: 1,
+          },
         ],
       });
 
@@ -1132,7 +1153,7 @@ describe('Stock core (e2e)', () => {
         { stockItemId: rice.id, qty: 2 },
       ]).expect(200);
       expect((replaced.body as { lines: unknown[] }).lines).toEqual([
-        { stockItemId: rice.id, stockItemName: rice.name, qty: 2 },
+        { stockItemId: rice.id, stockItemName: rice.name, option: '', qty: 2 },
       ]);
 
       // Every page: the shared test database keeps every run's dishes,
@@ -1169,7 +1190,7 @@ describe('Stock core (e2e)', () => {
         ).kitchenMappings.find((r) => r.menuItemId === dishId),
       ).toEqual({
         menuItemId: dishId,
-        lines: [{ stockItemId: rice.id, qty: 2 }],
+        lines: [{ stockItemId: rice.id, option: '', qty: 2 }],
       });
 
       const entries = await prisma.auditLog.findMany({

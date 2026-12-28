@@ -45,6 +45,7 @@ import type {
   OrderPageResponse,
   OrderResponse,
   OrderSummaryResponse,
+  OrderWaiterResponse,
   ReservationCreditResponse,
 } from './dto/order.response';
 import {
@@ -566,14 +567,25 @@ export class OrdersService {
         stateWhere(state),
         filterWhere(query.filter ?? OrderListFilter.ALL, today),
         query.tableId ? { tableId: query.tableId } : {},
+        query.openedById ? { openedById: query.openedById } : {},
         query.q
           ? {
-              OR: (['number', 'label', 'guest'] as const).map((field) => ({
-                [field]: {
-                  contains: query.q,
-                  mode: Prisma.QueryMode.insensitive,
+              OR: [
+                ...(['number', 'label', 'guest'] as const).map((field) => ({
+                  [field]: {
+                    contains: query.q,
+                    mode: Prisma.QueryMode.insensitive,
+                  },
+                })),
+                {
+                  openedBy: {
+                    name: {
+                      contains: query.q,
+                      mode: Prisma.QueryMode.insensitive,
+                    },
+                  },
                 },
-              })),
+              ],
             }
           : {},
       ],
@@ -605,6 +617,14 @@ export class OrdersService {
       select: { id: true, code: true },
     });
     const codeOf = new Map(tables.map((table) => [table.id, table.code]));
+    const waiters = await this.waiters(query.department, state);
+    // A bill that changed state between the two reads may name nobody there.
+    const openerIds = [...new Set(rows.flatMap((row) => row.openedById ?? []))];
+    const openers = await this.prisma.staff.findMany({
+      where: { id: { in: openerIds } },
+      select: { id: true, name: true },
+    });
+    const openerOf = new Map(openers.map((staff) => [staff.id, staff.name]));
 
     const data: OrderSummaryResponse[] = rows.map((row) => {
       const own = lines.filter((line) => line.orderId === row.id);
@@ -621,6 +641,10 @@ export class OrdersService {
         tableCode: row.tableId ? (codeOf.get(row.tableId) ?? null) : null,
         label: row.label,
         guest: row.guest,
+        openedById: row.openedById,
+        openedByName: row.openedById
+          ? (openerOf.get(row.openedById) ?? null)
+          : null,
         businessDate: formatIsoDate(row.businessDate),
         lineCount: own.length,
         totalKobo: totals.totalKobo,
@@ -638,7 +662,42 @@ export class OrdersService {
       pageSize,
       total,
       counts: await this.counts(query.department, today),
+      waiters,
     };
+  }
+
+  /**
+   * Who opened the department's bills in one state, by name, for the list's
+   * waiter filter (the founder's new fixes of 2026-12-28). Names, and
+   * whether each still works here, come from the staff records, so an unpaid
+   * bill opened by somebody who has since left can still be found by name.
+   */
+  private async waiters(
+    department: Department,
+    state: OrderListState,
+  ): Promise<OrderWaiterResponse[]> {
+    const groups = await this.prisma.order.groupBy({
+      by: ['openedById'],
+      where: {
+        department,
+        openedById: { not: null },
+        AND: [stateWhere(state)],
+      },
+      _count: { _all: true },
+    });
+    const counts = new Map(
+      groups.map((group) => [group.openedById, group._count._all]),
+    );
+    const staff = await this.prisma.staff.findMany({
+      where: { id: { in: groups.flatMap((group) => group.openedById ?? []) } },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true, isActive: true },
+    });
+
+    return staff.map((person) => ({
+      ...person,
+      orders: counts.get(person.id) ?? 0,
+    }));
   }
 
   /** The demo's chip counts, over the department's active bills. */

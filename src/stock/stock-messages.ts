@@ -139,6 +139,91 @@ export const MAPPING_FOOD_MESSAGE = 'Choose a food menu item or a made drink.';
 /** `mapping.save`: a stock item that is missing or not a Kitchen item. */
 export const MAPPING_PORTION_MESSAGE = 'Choose a kitchen portion.';
 
+/** `mapping.save`: an option the dish does not offer. New. */
+export const MAPPING_OPTION_MESSAGE =
+  'Choose one of this item’s options, or Every Option.';
+
+/*
+ * Bulk upload of stock items and recipes (the founder's new fixes of
+ * 2026-12-28). New: the demo has none. Each names what to change in the
+ * spreadsheet; the row number is shown beside it.
+ */
+
+/** The multipart field a spreadsheet is sent in. */
+export const UPLOAD_FIELD = 'file';
+
+/** The largest spreadsheet accepted. */
+export const UPLOAD_MAX_BYTES = 1024 * 1024;
+
+/** The most rows read from one spreadsheet, the headings not counted. */
+export const UPLOAD_MAX_ROWS = 5000;
+
+export const UPLOAD_MISSING_MESSAGE = 'Choose a CSV file to upload.';
+export const UPLOAD_TOO_LARGE_MESSAGE = 'The file must be 1MB or smaller.';
+export const UPLOAD_NOT_CSV_MESSAGE =
+  'This is not a CSV file. In Excel or Google Sheets, save or download the sheet as CSV, then upload that file.';
+export const UPLOAD_EMPTY_MESSAGE =
+  'The file has no rows to upload. Fill in the template and try again.';
+
+export function uploadTooManyRowsMessage(): string {
+  return `The file has more than ${UPLOAD_MAX_ROWS} rows. Split it into smaller files.`;
+}
+
+export function uploadHeadersMessage(headers: readonly string[]): string {
+  return `The first row must hold the template’s headings: ${headers.join(', ')}.`;
+}
+
+export const UPLOAD_ITEM_NAME_MESSAGE = 'Enter the item’s name.';
+export const UPLOAD_ITEM_USED_AS_MESSAGE =
+  'Enter what the kitchen uses it as, for example portion.';
+export const UPLOAD_ITEM_BOUGHT_AS_MESSAGE =
+  'Enter what the store buys it as, for example tray.';
+export const UPLOAD_ITEM_FACTOR_MESSAGE =
+  'How Many In One must be a whole number above zero.';
+export const UPLOAD_ITEM_MINIMUM_MESSAGE =
+  'Reorder Level must be zero or more, with up to 3 decimal places.';
+export const UPLOAD_TEXT_LENGTH_MESSAGE =
+  'Names and units must be 120 characters or fewer.';
+
+export function uploadItemRepeatedMessage(name: string): string {
+  return `${name} is in the file more than once.`;
+}
+
+export function uploadItemBarMessage(name: string): string {
+  return `${name} is a bar item. Bar items are changed in Menu And Prices and Units.`;
+}
+
+export function uploadDishUnknownMessage(name: string): string {
+  return `${name} is not a food item or a made drink on the menu.`;
+}
+
+export function uploadDishAmbiguousMessage(name: string): string {
+  return `More than one menu item is called ${name}. Set this recipe in Settings.`;
+}
+
+export const UPLOAD_DISH_MISSING_MESSAGE = 'Enter the menu item’s name.';
+
+export function uploadOptionUnknownMessage(
+  dish: string,
+  options: readonly string[],
+): string {
+  return options.length === 0
+    ? `${dish} has no options. Leave Option blank.`
+    : `Option must be blank or one of: ${options.join(', ')}.`;
+}
+
+export function uploadStockItemUnknownMessage(name: string): string {
+  return `${name} is not a kitchen stock item. Add it first, or check its spelling.`;
+}
+
+export const UPLOAD_STOCK_ITEM_MISSING_MESSAGE = 'Enter the stock item’s name.';
+export const UPLOAD_QTY_MESSAGE =
+  'Quantity must be above zero, with up to 3 decimal places.';
+
+export function uploadLineRepeatedMessage(item: string): string {
+  return `${item} is listed twice for the same option. Combine the two quantities.`;
+}
+
 /** Longest stock item name, unit or pack accepted; new (the demo has none). */
 export const STOCK_TEXT_MAX_LENGTH = 120;
 

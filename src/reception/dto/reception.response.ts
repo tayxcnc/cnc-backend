@@ -147,6 +147,12 @@ export class FloorOrderResponse {
   status!: OrderStatus;
   @ApiProperty({ description: 'Something has been paid already.' })
   partPaid!: boolean;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Who opened the bill, from the staff records.',
+  })
+  openedByName!: string | null;
 }
 
 /** One table on the floor (plan §5.4 Reception). */
@@ -173,9 +179,9 @@ export class FloorTableResponse {
     nullable: true,
     example: '19:00',
     description:
-      'The time of the first Confirmed booking whose hold has not begun, ' +
-      'or null. The table is free for walk-ins until then and locked for ' +
-      '3 hours from it (the founder’s fixes of 2026-12-18).',
+      'The time of the first Confirmed booking still to come, or null. The ' +
+      'table is free for walk-ins until 30 minutes before it and locked ' +
+      'until 3 hours after it (the founder’s new fixes of 2026-12-28).',
   })
   nextBookingTime!: string | null;
   @ApiProperty({

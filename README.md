@@ -100,7 +100,7 @@ API is [`tayxcnc-backend`](https://github.com/tayxcnc/tayxcnc-backend).
    ```
 
    `db:seed` writes the settings row, CNC's business details, the two rooms
-   and their 23 tables, the 12 customer and 25 staff menu categories, the
+   and their 22 tables, the 12 customer and 25 staff menu categories, the
    166 menu items and one Bar stock item for each of the 87 Bar items. The
    opening hours come from the migration. It is also Prisma's `seed` key,
    so `npx prisma db seed` runs it.

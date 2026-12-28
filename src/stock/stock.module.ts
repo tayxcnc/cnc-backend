@@ -5,6 +5,8 @@ import { CncAuthModule } from '../auth/cnc-auth.module';
 import { MoneyControlModule } from '../money-control/money-control.module';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { PushModule } from '../push/push.module';
+import { BulkUploadController } from './bulk-upload.controller';
+import { BulkUploadService } from './bulk-upload.service';
 import { KitchenMappingService } from './kitchen-mapping.service';
 import { KitchenMappingsController } from './kitchen-mappings.controller';
 import { StockLedgerService } from './stock-ledger.service';
@@ -41,8 +43,10 @@ import { StockService } from './stock.service';
     StockController,
     StockRequestsController,
     KitchenMappingsController,
+    BulkUploadController,
   ],
   providers: [
+    BulkUploadService,
     StockService,
     StockRequestsService,
     StockLedgerService,

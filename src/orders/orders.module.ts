@@ -7,6 +7,7 @@ import { CncPrismaService } from '../prisma/cnc-prisma.service';
 import { StockModule } from '../stock/stock.module';
 import { DocketsController } from './dockets.controller';
 import { DocketsService } from './dockets.service';
+import { KitchenReturnsService } from './kitchen-returns.service';
 import { docketRefReader, orderRefReader } from './order-audit-readers';
 import { OrderPaymentsController } from './order-payments.controller';
 import { OrderPaymentsService } from './order-payments.service';
@@ -33,7 +34,12 @@ import { OrdersService } from './orders.service';
 @Module({
   imports: [CncAuthModule, AuditModule, MoneyControlModule, StockModule],
   controllers: [OrdersController, OrderPaymentsController, DocketsController],
-  providers: [OrdersService, OrderPaymentsService, DocketsService],
+  providers: [
+    OrdersService,
+    OrderPaymentsService,
+    DocketsService,
+    KitchenReturnsService,
+  ],
   exports: [OrdersService, DocketsService],
 })
 export class OrdersModule implements OnModuleInit {

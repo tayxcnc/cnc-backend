@@ -397,9 +397,11 @@ describe('C4 races (e2e)', () => {
       const date = dayFromToday(2);
 
       for (const tableId of tables.slice(0, 5)) {
+        // Half an hour apart each refuses the other, whichever is first: a
+        // booking holds from 30 minutes before its time to 3 hours after.
         const results = await Promise.all([
           book(tableId, date, '19:00'),
-          book(tableId, date, '20:30'),
+          book(tableId, date, '19:30'),
         ]);
 
         expect(statusesOf(results)).toEqual([201, 409]);

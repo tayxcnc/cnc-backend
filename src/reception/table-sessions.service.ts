@@ -58,14 +58,13 @@ import {
 } from './reception-records';
 import {
   HOLDING_STATUSES,
+  bookingHoldsAt,
   bookingWindow,
   clockText,
   floorStatus,
-  instantWindow,
   neighbourDates,
   noShowReminderDue,
   tableRef,
-  windowsOverlap,
 } from './reservation-rules';
 import { dueReleases, endDueSeating } from './table-release';
 
@@ -73,7 +72,7 @@ type Tx = Prisma.TransactionClient;
 
 /**
  * The time (`HH:MM`) of the first Confirmed booking among `bookings` whose
- * hold has not begun at `now`, or null: the floor's "Booked at 19:00".
+ * time has not come at `now`, or null: the floor's "Booked at 19:00".
  * `bookings` come ordered by their time.
  */
 function nextBookingTime(
@@ -410,7 +409,6 @@ export class TableSessionsService {
             select: { tableId: true, businessDate: true, startMinutes: true },
           })
         : [];
-    const walkIn = instantWindow(now);
     const unsettled = await this.prisma.order.findMany({
       where: {
         tableId: { in: tableIds },
@@ -424,6 +422,7 @@ export class TableSessionsService {
         department: true,
         businessDate: true,
         status: true,
+        openedBy: { select: { name: true } },
         payments: {
           where: { reversed: false, amountKobo: { gt: 0 } },
           select: { id: true },
@@ -467,23 +466,19 @@ export class TableSessionsService {
         status: floorStatus({
           session: session?.status ?? null,
           isToday: date === today,
-          // Today: a booking whose hold meets a walk-in's from now, the
-          // test `table.allocate` refuses on (#6). Another date: any.
+          // Today: a booking that holds the table now, the test
+          // `table.allocate` refuses on (#6). Another date: any.
           booked:
             date === today
               ? holdingNow.some(
-                  (row) =>
-                    row.tableId === table.id &&
-                    windowsOverlap(
-                      bookingWindow(row.businessDate, row.startMinutes),
-                      walkIn,
-                    ),
+                  (row) => row.tableId === table.id && bookingHoldsAt(row, now),
                 )
               : held.length > 0,
           billOpen: unsettled.some((row) => row.tableId === table.id),
         }),
-        // The table is free for walk-ins until its booking's time; Reception
-        // sees that time beside it (the founder's fixes of 2026-12-18).
+        // The table is free for walk-ins until 30 minutes before its
+        // booking; Reception sees the booking's time beside it (the
+        // founder's fixes of 2026-12-18 and 2026-12-28).
         nextBookingTime: nextBookingTime(held, now),
         session:
           session === null
@@ -519,6 +514,7 @@ export class TableSessionsService {
             businessDate: formatIsoDate(row.businessDate),
             status: row.status,
             partPaid: row.payments.length > 0,
+            openedByName: row.openedBy?.name ?? null,
           })),
       };
     });
@@ -651,10 +647,10 @@ export class TableSessionsService {
 
   /**
    * Whether a Confirmed booking's hold has begun and not ended at `now`
-   * (`instantWindow`): what refuses a walk-in, and what the floor shows
-   * today as Reserved. Before the booking's time the table is free for
-   * walk-ins (the founder's fixes of 2026-12-18). A Checked In booking has
-   * its own seating.
+   * (`bookingHoldsAt`): what refuses a walk-in, and what the floor shows
+   * today as Reserved. Until 30 minutes before the booking the table is
+   * free for walk-ins (the founder's new fixes of 2026-12-28). A Checked In
+   * booking has its own seating.
    */
   private async bookingHoldsNow(
     client: Pick<Tx, 'reservation'>,
@@ -669,11 +665,8 @@ export class TableSessionsService {
       },
       select: { businessDate: true, startMinutes: true },
     });
-    const walkIn = instantWindow(now);
 
-    return bookings.some((row) =>
-      windowsOverlap(bookingWindow(row.businessDate, row.startMinutes), walkIn),
-    );
+    return bookings.some((row) => bookingHoldsAt(row, now));
   }
 
   /** A table that exists and is in use, else "Table not found." (404). */
