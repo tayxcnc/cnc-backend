@@ -33,6 +33,7 @@ export const VERSIONED_TABLES = [
   'Reservation',
   'TableSession',
   'StockRequest',
+  'StockCount',
   'Vendor',
   'Purchase',
   'WasteEntry',

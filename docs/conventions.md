@@ -4755,7 +4755,8 @@ replaces, so it can run before the release.
   period, with `isActive` from Staff & Access), so the filter lists a
   person who has since left.
 - **The recorded balance on a stock count is a manager's**: `count()`
-  answers no differences to anyone else.
+  answers no differences to anyone else. *Since 2026-12-29* a count is saved
+  first and accepted after; see that heading.
 - **Stock items and recipes can be uploaded as CSV
   (`src/stock/bulk-upload.service.ts`, managers only).** The template is
   the current data, so it doubles as an export. The file is checked first
@@ -4772,6 +4773,41 @@ replaces, so it can run before the release.
   (`scripts/clear-test-trading.ts`)**: counts by default, clears with
   `--apply`. A command, not a migration: a migration would run again on
   every new database and could not show the counts first.
+
+## The founder's new fixes of 2026-12-29
+
+Three migrations, in this order: `20261229120000_stock_counts` (tables),
+`20261229121000_menu_sections` and `20261229122000_recipes` (data). The two
+data migrations change nothing on a second run or on an empty database. The
+backend they replace keeps working after them, so they can run first.
+
+- **Save Count moves no stock (`StockCountsService`, tables `StockCount` and
+  `StockCountLine`).** This replaces the rule that a count writes its
+  differences as it is saved. A count is kept `WAITING` with what was
+  recorded and what was counted; a Manager or the Owner accepts it
+  (`POST /staff/stock/counts/:id/accept`, with its `version`), which writes
+  the movements under the count's number (`SC-000001`) and locks it. The
+  Owner Approval Limit and the day's total are checked at the accept, where
+  the stock moves.
+- **Accepting applies the differences, not the counted figures.** Stock sold
+  or issued between the count and the accept is therefore kept. The accept
+  is refused when an item was counted or corrected again since, or when a
+  difference would take a balance below zero: count that item again.
+- **A Storekeeper counts blind**: `recorded` and `difference` are null for
+  them on every count route, and they can neither accept a count nor see
+  one of the Kitchen or the Bar.
+- **A menu item's heading follows its category**: an item added or moved to
+  a category whose items share one `groupLabel` takes it, and the public
+  menu keeps items of one heading together. So a drink added to Bottles and
+  Cans on the staff app shows under that heading on the website.
+- **The recipes are the founder's workbook of 2026-12-29**, 180 ingredients
+  and 152 recipes. A drink with a recipe is `made`: it goes on a docket and
+  uses kitchen stock, not its bar stock. The workbook's last nine dishes are
+  not on the menu, so they have no recipe. Later changes are made in the
+  app, one recipe at a time or by Bulk Upload.
+- **Prints of a list are recorded as `report`, and of a stock count as
+  `stock count`** (`PRINT_DOCUMENTS`). A new kind of print needs a word there
+  before a screen can record it.
 
 ## Making changes to source files
 

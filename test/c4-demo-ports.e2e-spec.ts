@@ -30,6 +30,7 @@ import {
   type IsolatedDatabase,
 } from './isolated-database';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { countAndAccept } from './stock-counts';
 import { plainQtys } from './stock-rows';
 
 /**
@@ -195,12 +196,12 @@ describe('C4 demo ports (e2e)', () => {
     stockItemId: string,
     counted: number,
   ): Promise<void> {
-    await request(server())
-      .post('/api/v1/staff/stock/counts')
-      .set(as('owner'))
-      .set('Idempotency-Key', randomUUID())
-      .send({ location, counts: [{ stockItemId, counted }] })
-      .expect(201);
+    await countAndAccept(
+      server(),
+      location,
+      [{ stockItemId, counted }],
+      as('owner'),
+    );
   }
 
   const balance = async (stockItemId: string, location: StockLocation) =>

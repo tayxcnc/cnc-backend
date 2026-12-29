@@ -918,28 +918,35 @@ describe('C8-6: the Backend Brief’s acceptance list (e2e)', () => {
       () => approveWaste('OWNER', owner),
     );
 
-    // A stock count whose difference is worth more than the limit (Q28).
-    const count = async (who: string, auth: Auth) =>
-      call(who, 'post', '/staff/stock/counts', {
+    // A stock count whose difference is worth more than the limit (Q28):
+    // the Manager may save it, and only the Owner may accept it.
+    const saved = await call('MANAGER', 'post', '/staff/stock/counts', {
+      auth: manager,
+      key: true,
+      body: {
+        location: StockLocation.KITCHEN,
+        counts: [
+          {
+            stockItemId: steak.id,
+            counted: ((await balance())?.qty.toNumber() ?? 0) - 10,
+          },
+        ],
+      },
+    });
+    expect(saved.status).toBe(201);
+    const count = saved.body as { id: string; version: number };
+    const accept = (who: string, auth: Auth) =>
+      call(who, 'post', `/staff/stock/counts/${count.id}/accept`, {
         auth,
-        key: true,
-        body: {
-          location: StockLocation.KITCHEN,
-          counts: [
-            {
-              stockItemId: steak.id,
-              counted: ((await balance())?.qty.toNumber() ?? 0) - 10,
-            },
-          ],
-        },
+        body: { version: count.version },
       });
 
     await ownerOnly(
-      'stock.count above the limit',
+      'stock.count.accept above the limit',
       balance,
-      () => count('MANAGER', manager),
+      () => accept('MANAGER', manager),
       approvalLimitMessage(LIMITED_DECISIONS.stockCount, LIMIT_KOBO),
-      () => count('OWNER', owner),
+      () => accept('OWNER', owner),
     );
 
     // Cancelling a paid web order worth more than the limit.
@@ -1214,6 +1221,7 @@ describe('C8-6: the Backend Brief’s acceptance list (e2e)', () => {
     const anyPurchase = await prisma.purchase.findFirstOrThrow();
     const anyWaste = await prisma.wasteEntry.findFirst();
     const anyTask = await prisma.task.findFirst();
+    const anyCount = await prisma.stockCount.findFirst();
     const anyAsset = await prisma.asset.findFirst();
     const anyCheckout = await prisma.checkout.findFirstOrThrow({
       where: { customerId: A.id },
@@ -1244,6 +1252,7 @@ describe('C8-6: the Backend Brief’s acceptance list (e2e)', () => {
         '/staff/menu/{id}': [food.id],
         '/staff/stock/items/{id}': [steak.id],
         '/staff/stock/requests/{id}': ['unknown'],
+        '/staff/stock/counts/{id}': [anyCount?.id ?? 'unknown'],
         '/staff/kitchen-mappings/{menuItemId}': [food.id],
         '/staff/purchases/{id}': [anyPurchase.id],
         '/staff/vendors/{id}': [anyVendor.id],

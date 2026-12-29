@@ -109,6 +109,7 @@ const LABELS: Readonly<Record<string, string>> = {
   'request.reject': 'Request Declined',
   'stock.adjust': 'Balance Corrected',
   'stock.count': 'Stock Counted',
+  'stock.count.accept': 'Stock Count Accepted',
   'stock.issue': 'Stock Sent',
   'stockitem.create': 'Stock Item Added',
   'stockitem.save': 'Stock Item Changed',

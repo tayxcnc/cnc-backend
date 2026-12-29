@@ -34,6 +34,7 @@ import {
 import { createTestApp } from './create-test-app';
 import { createSeededSettingsIfMissing } from './seeded-settings';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { countAndAccept } from './stock-counts';
 import { plainQtys } from './stock-rows';
 
 /**
@@ -196,12 +197,12 @@ describe('Stock requests (e2e)', () => {
     location: StockLocation,
     counted: number,
   ): Promise<void> {
-    await request(server())
-      .post('/api/v1/staff/stock/counts')
-      .set(auth(StaffRole.OWNER))
-      .set('Idempotency-Key', randomUUID())
-      .send({ location, counts: [{ stockItemId, counted }] })
-      .expect(201);
+    await countAndAccept(
+      server(),
+      location,
+      [{ stockItemId, counted }],
+      auth(StaffRole.OWNER),
+    );
   }
 
   /** A balance straight from the table (a missing row is zero). */

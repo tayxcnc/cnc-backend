@@ -124,7 +124,7 @@ export class PublicBusinessResponse {
     type: 'object',
     additionalProperties: { type: 'string' },
     example: {
-      instagram: 'https://www.instagram.com/cnc_dining',
+      instagram: 'https://www.instagram.com/cncdining',
       x: 'https://x.com/cnc_dining',
     },
   })

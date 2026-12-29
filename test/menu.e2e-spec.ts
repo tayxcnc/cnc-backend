@@ -126,6 +126,7 @@ describe('Menu & Prices (e2e)', () => {
     photoUrl: string | null;
     photoAlt: string | null;
     choiceOptions: string[];
+    groupLabel: string | null;
     sort: number;
     stockItemId: string | null;
     version: number;
@@ -379,6 +380,49 @@ describe('Menu & Prices (e2e)', () => {
         staffCategoryId: drinksCategoryId,
       }).expect(400);
       expect(messageOf(refused)).toBe(MENU_CATEGORY_MESSAGE);
+    });
+
+    it('puts an item under the heading its category’s items share, and none when they share none', async () => {
+      const base = await prisma.staffCategory.findUniqueOrThrow({
+        where: { id: foodCategoryId },
+        select: { menuCategoryId: true },
+      });
+      const section = async (name: string, headings: string[]) => {
+        const { id } = await prisma.staffCategory.create({
+          data: {
+            name: `${name} ${tag}`,
+            department: Department.RESTAURANT,
+            menuCategoryId: base.menuCategoryId,
+          },
+        });
+
+        for (const [index, groupLabel] of headings.entries()) {
+          await prisma.menuItem.create({
+            data: {
+              slug: `${name.toLowerCase()}-${index}-${tag}`,
+              department: Department.RESTAURANT,
+              staffCategoryId: id,
+              menuCategoryId: base.menuCategoryId,
+              name: `${name} ${index} ${tag}`,
+              priceKobo: 100000,
+              groupLabel,
+            },
+          });
+        }
+
+        return id;
+      };
+      const pizza = await section('Pizza', ['Pizza', 'Pizza']);
+      const breakfast = await section('Breakfast', ['Classics', 'Griddle']);
+
+      const item = await newDish({ staffCategoryId: pizza });
+      expect(item.groupLabel).toBe('Pizza');
+
+      const moved = await patch(managerToken, item.id, {
+        version: item.version,
+        staffCategoryId: breakfast,
+      }).expect(200);
+      expect((moved.body as Item).groupLabel).toBeNull();
     });
 
     it('answers a stale version with 409 and an unknown item with 404', async () => {

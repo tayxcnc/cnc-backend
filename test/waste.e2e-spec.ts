@@ -51,6 +51,7 @@ import {
   type IsolatedDatabase,
 } from './isolated-database';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { countAndAccept } from './stock-counts';
 import { plainQty, plainQtys } from './stock-rows';
 
 /**
@@ -1207,17 +1208,15 @@ describe('Waste (e2e)', () => {
       );
 
       // One sack short on the count.
-      await request(server())
-        .post('/api/v1/staff/stock/counts')
-        .set(as('storekeeper'))
-        .set('Idempotency-Key', randomUUID())
-        .send({
-          location: 'STORE',
-          counts: [{ stockItemId: salt.id, counted: 4 }],
-        })
-        .expect(201);
+      await countAndAccept(
+        server(),
+        StockLocation.STORE,
+        [{ stockItemId: salt.id, counted: 4 }],
+        as('manager'),
+        as('storekeeper'),
+      );
       const counted = await prisma.approvalLedger.findFirstOrThrow({
-        where: { staffId: staffId.storekeeper, action: 'stock.count' },
+        where: { staffId: staffId.manager, action: 'stock.count' },
         orderBy: { createdAt: 'desc' },
         select: { amountKobo: true },
       });

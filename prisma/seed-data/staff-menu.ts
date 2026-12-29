@@ -321,7 +321,7 @@ export const STAFF_MENU: readonly StaffMenuItem[] = [
     category: 'Pizza',
     signature: false,
     active: true,
-    choice: { label: 'Add', options: ['Chicken', 'Beef', 'Pork'] },
+    choice: { label: 'Add', options: ['Chicken', 'Beef'] },
   },
   {
     id: 'food-32',

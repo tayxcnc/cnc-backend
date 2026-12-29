@@ -13,6 +13,7 @@ import { StockLedgerService } from './stock-ledger.service';
 import { stockRequestRefReader } from './stock-request-audit-reader';
 import { StockRequestsController } from './stock-requests.controller';
 import { StockRequestsService } from './stock-requests.service';
+import { StockCountsService } from './stock-counts.service';
 import { StockController } from './stock.controller';
 import { StockService } from './stock.service';
 
@@ -25,8 +26,8 @@ import { StockService } from './stock.service';
  * movements, and the till (Bar settlement and reversal), the kitchen
  * entries, requests, purchases, waste and paid web orders move stock only
  * through it. `KitchenMappingService` is exported for the crosscheck, and
- * `StockService` for Reports → Stock Movements (C8-1), which reads the
- * movements as this module's own read does.
+ * `StockService` and `StockCountsService` for Reports → Stock Movements
+ * (C8-1) and Stock Counts, which read as this module's own reads do.
  *
  * Registers the `AuditRefAccess` reader for request numbers (`SR-`), which
  * plan §4.8 lets the Storekeeper, the Kitchen and a Bartender read. No
@@ -48,11 +49,17 @@ import { StockService } from './stock.service';
   providers: [
     BulkUploadService,
     StockService,
+    StockCountsService,
     StockRequestsService,
     StockLedgerService,
     KitchenMappingService,
   ],
-  exports: [StockLedgerService, KitchenMappingService, StockService],
+  exports: [
+    StockLedgerService,
+    KitchenMappingService,
+    StockService,
+    StockCountsService,
+  ],
 })
 export class StockModule implements OnModuleInit {
   constructor(

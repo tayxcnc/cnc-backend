@@ -38,6 +38,7 @@ import {
   MENU_CATEGORY_MESSAGE,
   MENU_ITEM_NOT_FOUND_MESSAGE,
 } from './menu-messages';
+import { underHeadings } from './menu-headings';
 import { uniqueSlug } from './menu-slug';
 
 /** The item's own columns an item is answered and audited from. */
@@ -257,6 +258,7 @@ export class MenuService {
 
     const slug = await uniqueSlug(tx, request.name);
     const sort = await this.nextSort(tx, category.menuCategoryId);
+    const groupLabel = await this.headingOf(tx, request.staffCategoryId);
 
     const created = await tx.menuItem.create({
       data: {
@@ -264,6 +266,7 @@ export class MenuService {
         department: request.department,
         staffCategoryId: request.staffCategoryId,
         menuCategoryId: category.menuCategoryId,
+        groupLabel,
         name: request.name,
         description: request.description ?? '',
         priceKobo: request.priceKobo,
@@ -351,6 +354,7 @@ export class MenuService {
         );
 
         data.staffCategoryId = request.staffCategoryId;
+        data.groupLabel = await this.headingOf(tx, request.staffCategoryId);
 
         if (category.menuCategoryId !== current.menuCategoryId) {
           data.menuCategoryId = category.menuCategoryId;
@@ -513,6 +517,25 @@ export class MenuService {
     return { menuCategoryId: category.menuCategoryId };
   }
 
+  /**
+   * The heading the website shows a staff category's items under ("Fresh
+   * Juices" within Drinks), for an item joining it: the one its items carry,
+   * or none when they carry several (Breakfast) or none (The Grill).
+   */
+  private async headingOf(
+    tx: Tx,
+    staffCategoryId: string,
+  ): Promise<string | null> {
+    const headings = await tx.menuItem.findMany({
+      where: { staffCategoryId, groupLabel: { not: null } },
+      distinct: ['groupLabel'],
+      select: { groupLabel: true },
+      take: 2,
+    });
+
+    return headings.length === 1 ? headings[0].groupLabel : null;
+  }
+
   /** One past the last `sort` in a customer category. */
   private async nextSort(tx: Tx, menuCategoryId: string): Promise<number> {
     const { _max } = await tx.menuItem.aggregate({
@@ -527,7 +550,8 @@ export class MenuService {
    * `GET /menu` (plan §5.1, C6-4): what the website and the order page
    * list. Only items that are Available for Sale and Show Online (Q37's
    * default: an unavailable dish is hidden, with no "Sold out" state), in
-   * the customer categories' order, the category's dishes by `sort`; a
+   * the customer categories' order, the category's dishes by `sort` with
+   * the ones under one heading together (`underHeadings`); a
    * category left with none is not listed. Photos and their thumbnails are
    * signed for an hour and the links reused while 45 minutes remain
    * (`PhotoStore.publicSignedUrlOrNull`), because the answer is cached.
@@ -590,9 +614,11 @@ export class MenuService {
           title: category.title,
           note: category.note,
           kind: category.kind,
-          items: answered
-            .filter((item) => item.menuCategoryId === category.id)
-            .map((item) => item.response),
+          items: underHeadings(
+            answered
+              .filter((item) => item.menuCategoryId === category.id)
+              .map((item) => item.response),
+          ),
         }))
         .filter((category) => category.items.length > 0),
     };

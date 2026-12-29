@@ -44,6 +44,12 @@ export const SEQUENCES = {
     prefix: 'SR-',
     minDigits: 6,
   },
+  /** A saved stock count (the founder's new fixes of 2026-12-29). */
+  stockCount: {
+    sequence: 'stock_count_no_seq',
+    prefix: 'SC-',
+    minDigits: 6,
+  },
   purchase: { sequence: 'purchase_no_seq', prefix: 'PR-', minDigits: 6 },
   waste: { sequence: 'waste_no_seq', prefix: 'W-', minDigits: 6 },
   task: { sequence: 'task_no_seq', prefix: 'T-', minDigits: 6 },

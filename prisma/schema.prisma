@@ -330,6 +330,13 @@ enum TableSessionStatus {
   LOCKED
 }
 
+/// A saved stock count (the founder's new fixes of 2026-12-29): Waiting until
+/// a manager accepts it, then Accepted and locked.
+enum StockCountStatus {
+  WAITING
+  ACCEPTED
+}
+
 /// A Kitchen or Bar request for stock from the Store (plan §4.6). The
 /// staff app's Pending, Partially Issued, Issued and Rejected.
 enum StockRequestStatus {
@@ -735,6 +742,8 @@ model Staff {
   onlineRefunds       OnlineRefund[]
 
   stockRequests         StockRequest[]         @relation("StockRequestCreatedBy")
+  stockCounts           StockCount[]           @relation("StockCountCreatedBy")
+  stockCountsAccepted   StockCount[]           @relation("StockCountAcceptedBy")
   purchasesCreated      Purchase[]             @relation("PurchaseCreatedBy")
   purchasesDecided      Purchase[]             @relation("PurchaseDecidedBy")
   wasteCreated          WasteEntry[]           @relation("WasteCreatedBy")
@@ -935,6 +944,7 @@ model StockItem {
   movements       StockMovement[]
   kitchenMappings KitchenMapping[]
   requests        StockRequest[]
+  countLines      StockCountLine[]
   purchaseLines   PurchaseLine[]
   wasteEntries    WasteEntry[]
 
@@ -1082,6 +1092,58 @@ model StockRequest {
 
   @@index([location, createdAt])
   @@index([status])
+  @@index([stockItemId])
+}
+
+/// One stock count at one location (the founder's new fixes of 2026-12-29).
+///
+/// Save Count writes it and moves no stock. A manager's Accept Changes
+/// applies each line's difference through the ledger, once, and locks it:
+/// an accepted count is never edited or accepted again. A CHECK holds who
+/// accepted it and when to the status.
+model StockCount {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  number       String           @unique
+  location     StockLocation
+  status       StockCountStatus @default(WAITING)
+  note         String           @default("")
+  createdById  String
+  acceptedAt   DateTime?
+  acceptedById String?
+
+  version Int @default(0)
+
+  createdBy  Staff  @relation("StockCountCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  acceptedBy Staff? @relation("StockCountAcceptedBy", fields: [acceptedById], references: [id], onDelete: Restrict)
+
+  lines StockCountLine[]
+
+  @@index([location, createdAt])
+  @@index([createdAt])
+}
+
+/// One counted item: what the system held when the count was saved, and what
+/// was on the shelf. The name and the measure (what the location counts in)
+/// are kept as they were, so a printed count reads the same after a rename.
+model StockCountLine {
+  id           String @id @default(cuid())
+  stockCountId String
+  position     Int
+  stockItemId  String
+
+  name     String
+  measure  String
+  recorded Decimal @db.Decimal(14, 3)
+  counted  Decimal @db.Decimal(14, 3)
+
+  stockCount StockCount @relation(fields: [stockCountId], references: [id], onDelete: Cascade)
+  stockItem  StockItem  @relation(fields: [stockItemId], references: [id], onDelete: Restrict)
+
+  @@unique([stockCountId, stockItemId])
+  @@unique([stockCountId, position])
   @@index([stockItemId])
 }
 
