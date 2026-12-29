@@ -23,7 +23,7 @@ describe('SEQUENCES', () => {
   const entries = Object.entries(SEQUENCES);
 
   it('names each prefix the plan lists, once', () => {
-    // Plan §4, "Sequences": CNCR, CNCB, WEB, PAY, CASH, RSV, SR, PR, W, T,
+    // Plan §4, "Sequences": CNCR, CNCB, WEB, PAY, CASH, RSV, SR, SC, PR, W, T,
     // MT, CNC-S (staff) and CNC- (customer). Written out here rather than
     // derived, so dropping one from SEQUENCES fails this test.
     expect(entries.map(([, s]) => s.prefix).sort()).toEqual(
@@ -35,6 +35,7 @@ describe('SEQUENCES', () => {
         'CASH-',
         'RSV-',
         'SR-',
+        'SC-',
         'PR-',
         'W-',
         'T-',

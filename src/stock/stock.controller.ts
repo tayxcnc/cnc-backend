@@ -35,6 +35,7 @@ import {
 import { idempotencyScope } from '../idempotency/idempotency-scope';
 import { IdempotencyService } from '../idempotency/idempotency.service';
 import {
+  AcceptStockCountRequest,
   CreateStockItemRequest,
   StockAdjustRequest,
   StockCountRequest,
@@ -45,12 +46,15 @@ import {
   StockAdjustResponse,
   StockBalancePageResponse,
   StockBalancesQuery,
+  StockCountPageResponse,
   StockCountResponse,
+  StockCountsQuery,
   StockIssueResponse,
   StockItemResponse,
   StockMovementPageResponse,
   StockMovementsQuery,
 } from './dto/stock.response';
+import { StockCountsService } from './stock-counts.service';
 import { StockService } from './stock.service';
 
 const UNAUTHORISED = {
@@ -85,6 +89,7 @@ const INSUFFICIENT = {
 export class StockController {
   constructor(
     private readonly stock: StockService,
+    private readonly counts: StockCountsService,
     private readonly idempotency: IdempotencyService,
   ) {}
 
@@ -258,20 +263,67 @@ export class StockController {
     return result.body;
   }
 
+  @Get('counts')
+  @Roles(StaffRole.STOREKEEPER)
+  @ApiOperation({
+    operationId: 'staffStockCounts',
+    summary: 'Saved stock counts, newest first',
+    description:
+      'Managers read every location’s; the Storekeeper the Store’s, ' +
+      'without how many items differed.',
+  })
+  @ApiResponse({ status: 200, type: StockCountPageResponse })
+  @ApiResponse({
+    status: 400,
+    description: 'A bad filter or page.',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse(UNAUTHORISED)
+  @ApiResponse(ROLE_REFUSED)
+  readCounts(
+    @CurrentStaff() actor: StaffPrincipal,
+    @Query() query: StockCountsQuery,
+  ): Promise<StockCountPageResponse> {
+    return this.counts.list(actor, query);
+  }
+
+  @Get('counts/:id')
+  @Roles(StaffRole.STOREKEEPER)
+  @ApiParam({ name: 'id', description: 'StockCount.id.' })
+  @ApiOperation({
+    operationId: 'staffStockCountRead',
+    summary: 'One saved stock count, with its items',
+    description:
+      'Managers, and the Storekeeper for the Store’s, without the ' +
+      'recorded figures.',
+  })
+  @ApiResponse({ status: 200, type: StockCountResponse })
+  @ApiResponse(UNAUTHORISED)
+  @ApiResponse(ROLE_REFUSED)
+  @ApiResponse({
+    status: 404,
+    description: '"Stock count not found."',
+    type: ApiErrorResponse,
+  })
+  readCount(
+    @CurrentStaff() actor: StaffPrincipal,
+    @Param('id') id: string,
+  ): Promise<StockCountResponse> {
+    return this.counts.read(actor, id);
+  }
+
   @Post('counts')
   @HttpCode(HttpStatus.CREATED)
   @IdempotentRoute()
   @ApiOperation({
     operationId: 'staffStockCount',
-    summary: 'Record a stock count (stock.count)',
+    summary: 'Save a stock count (stock.count)',
     description:
-      'The Storekeeper counts the Store; managers count any location. Only ' +
-      'the differences are written. By Q28’s default the differences are ' +
-      'valued as waste is valued (a Store count’s packs × How Many in ' +
-      'One): above the Owner Approval Limit only the Owner may record ' +
-      'them, and they count toward the Daily Approval Limit. Takes an ' +
-      'Idempotency-Key, so a retry after a lost response replays the first ' +
-      'answer instead of undoing stock moved in between.',
+      'The Storekeeper counts the Store; managers count any location. ' +
+      'Keeps each item with what the system held and what was counted. No ' +
+      'balance moves until a manager accepts the count. Takes an ' +
+      'Idempotency-Key, so a retry after a lost response does not save the ' +
+      'count twice.',
   })
   @ApiResponse({ status: 201, type: StockCountResponse })
   @ApiResponse({
@@ -288,9 +340,7 @@ export class StockController {
   @ApiResponse({
     status: 403,
     description:
-      '"Only the storekeeper counts the store. Managers count any ' +
-      'location.", or "This stock count is above the Owner Approval Limit ' +
-      'of ₦50,000. The Owner must approve it." and the daily limit sentence.',
+      '"Only the storekeeper counts the store. Managers count any location."',
     type: ApiErrorResponse,
   })
   @ApiResponse({
@@ -305,19 +355,72 @@ export class StockController {
     @Req() httpRequest: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<StockCountResponse> {
-    this.stock.assertMayCount(actor, request.location);
+    this.counts.assertMayCount(actor, request.location);
 
     const ipAddress = clientAddressOf(httpRequest);
     const result = await this.idempotency.execute({
       ...idempotency,
       scope: idempotencyScope.staff(actor.id),
       status: HttpStatus.CREATED,
-      work: (tx) => this.stock.count(tx, actor, request, ipAddress),
+      work: (tx) => this.counts.save(tx, actor, request, ipAddress),
     });
 
     response.status(result.status);
 
     return result.body;
+  }
+
+  @Post('counts/:id/accept')
+  @Roles()
+  @HttpCode(HttpStatus.OK)
+  @ApiParam({ name: 'id', description: 'StockCount.id.' })
+  @ApiOperation({
+    operationId: 'staffStockCountAccept',
+    summary: 'Accept a stock count’s changes (stock.count.accept)',
+    description:
+      'Managers only. Writes the count’s differences to the balances and ' +
+      'locks the count. By Q28’s default the differences are valued as ' +
+      'waste is valued (a Store count’s packs × How Many in One): above ' +
+      'the Owner Approval Limit only the Owner may accept them, and they ' +
+      'count toward the Daily Approval Limit. No Idempotency-Key: a retry ' +
+      'is refused as already accepted.',
+  })
+  @ApiResponse({ status: 200, type: StockCountResponse })
+  @ApiResponse({
+    status: 400,
+    description: 'A bad version.',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse(UNAUTHORISED)
+  @ApiResponse({
+    status: 403,
+    description:
+      '"Your current staff role cannot perform this action.", or "This ' +
+      'stock count is above the Owner Approval Limit of ₦50,000. The Owner ' +
+      'must approve it." and the daily limit sentence.',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse({
+    status: 404,
+    description: '"Stock count not found."',
+    type: ApiErrorResponse,
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      '"This record changed. Refresh and try again.", "This stock count ' +
+      'was already accepted. It cannot be changed.", or "The stock of Rice ' +
+      'has changed since this count, so it cannot be accepted. Count it ' +
+      'again."',
+    type: ApiErrorResponse,
+  })
+  acceptCount(
+    @CurrentStaff() actor: StaffPrincipal,
+    @Param('id') id: string,
+    @Body() request: AcceptStockCountRequest,
+    @Req() httpRequest: Request,
+  ): Promise<StockCountResponse> {
+    return this.counts.accept(actor, id, request, clientAddressOf(httpRequest));
   }
 
   @Post('adjustments')

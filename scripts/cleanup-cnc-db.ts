@@ -46,6 +46,8 @@ const TABLES_TO_TRUNCATE = [
   'StockBalance',
   'StockMovement',
   'StockRequest',
+  'StockCountLine',
+  'StockCount',
   'PurchaseLine',
   'Purchase',
   'WasteEntry',

@@ -21,6 +21,8 @@
  * are gone, the three new grill dishes are here as staff had already added
  * them to the live menu, and the hash browns have no bacon. The migration
  * `20261228120000_founder_fixes` does the same to a database seeded before.
+ * Edited again for the new fixes of 2026-12-29 (`20261229121000_menu_sections`):
+ * no bacon in The Grand English and no pork option on the Margherita.
  */
 
 export interface WebsiteChoice {
@@ -93,7 +95,7 @@ export const WEBSITE_MENU: readonly WebsiteCategory[] = [
         id: 'the-grand-english',
         name: 'The Grand English',
         price: 1050000,
-        desc: 'Toast, bacon, sausage, baked beans, mushrooms, roasted tomato, eggs your way',
+        desc: 'Toast, sausage, baked beans, mushrooms, roasted tomato, eggs your way',
         group: 'Eggs & Classics',
       },
       {
@@ -305,9 +307,9 @@ export const WEBSITE_MENU: readonly WebsiteCategory[] = [
         id: 'margherita',
         name: 'Margherita',
         price: 2200000,
-        desc: 'Tomato, mozzarella, fresh basil, olive oil with either chicken, beef, or pork',
+        desc: 'Tomato, mozzarella, fresh basil, olive oil, with either chicken or beef',
         group: 'Pizza',
-        choice: { label: 'Add', options: ['Chicken', 'Beef', 'Pork'] },
+        choice: { label: 'Add', options: ['Chicken', 'Beef'] },
       },
       {
         id: 'firebird',

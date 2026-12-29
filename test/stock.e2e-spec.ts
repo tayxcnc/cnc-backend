@@ -7,6 +7,7 @@ import {
   MenuCategoryKind,
   OrderStatus,
   StaffRole,
+  StockCountStatus,
   StockKind,
   StockLocation,
   StockMovementType,
@@ -31,9 +32,15 @@ import {
 import { CncPrismaService } from '../src/prisma/cnc-prisma.service';
 import { STALE_VERSION_MESSAGE } from '../src/prisma/optimistic-version';
 import { drawNumber } from '../src/prisma/sequences';
+import type {
+  StockCountPageResponse,
+  StockCountResponse,
+} from '../src/stock/dto/stock.response';
 import {
+  COUNT_ACCEPTED_MESSAGE,
   COUNT_ROLE_MESSAGE,
   COUNT_WHOLE_MESSAGE,
+  countOutdatedMessage,
   insufficientStockMessage,
   ISSUE_ITEM_MESSAGE,
   ITEM_CONVERSION_MESSAGE,
@@ -41,6 +48,7 @@ import {
   LOCATION_ITEM_MESSAGE,
   MAPPING_FOOD_MESSAGE,
   MAPPING_PORTION_MESSAGE,
+  STOCK_COUNT_NOT_FOUND_MESSAGE,
   STOCK_ITEM_EXISTS_MESSAGE,
   STOCK_ITEM_NOT_FOUND_MESSAGE,
   WHOLE_ABOVE_ZERO_MESSAGE,
@@ -48,6 +56,7 @@ import {
 import { createTestApp } from './create-test-app';
 import { createSeededSettingsIfMissing } from './seeded-settings';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { countAndAccept } from './stock-counts';
 import { plainQtys } from './stock-rows';
 
 /**
@@ -266,6 +275,21 @@ describe('Stock core (e2e)', () => {
       .set('Idempotency-Key', key)
       .send({ location, counts, ...(reason ? { reason } : {}) });
 
+  const accept = (role: StaffRole, saved: { id: string; version: number }) =>
+    request(server())
+      .post(`/api/v1/staff/stock/counts/${saved.id}/accept`)
+      .set(auth(role))
+      .send({ version: saved.version });
+
+  /** Save Count, which must work, and the count it saved. */
+  const saved = async (
+    role: StaffRole,
+    location: StockLocation,
+    counts: unknown,
+  ) =>
+    (await count(role, location, counts).expect(201))
+      .body as StockCountResponse;
+
   const issue = (
     role: StaffRole,
     body: Record<string, unknown>,
@@ -290,8 +314,11 @@ describe('Stock core (e2e)', () => {
     location: StockLocation,
     counted: number,
   ): Promise<void> {
-    await count(StaffRole.OWNER, location, [{ stockItemId, counted }]).expect(
-      201,
+    await countAndAccept(
+      server(),
+      location,
+      [{ stockItemId, counted }],
+      auth(StaffRole.OWNER),
     );
   }
 
@@ -462,7 +489,64 @@ describe('Stock core (e2e)', () => {
   });
 
   describe('stock count (stock.count)', () => {
-    it('stock count records only the differences, to 3 decimal places (correction #3)', async () => {
+    it('saves a count without moving stock, and shows what differed', async () => {
+      const a = await kitchenItem();
+      const b = await kitchenItem();
+      await opening(a.id, StockLocation.STORE, 5);
+      await opening(b.id, StockLocation.STORE, 8);
+      const before = await prisma.stockMovement.count({
+        where: { stockItemId: { in: [a.id, b.id] } },
+      });
+
+      const response = await count(
+        StaffRole.MANAGER,
+        StockLocation.STORE,
+        [
+          { stockItemId: a.id, counted: 4 },
+          { stockItemId: b.id, counted: 8 },
+        ],
+        'Monday morning count',
+      ).expect(201);
+
+      expect(response.body).toEqual({
+        id: expect.any(String) as string,
+        number: expect.stringMatching(/^SC-\d{6}$/) as string,
+        location: StockLocation.STORE,
+        status: StockCountStatus.WAITING,
+        note: 'Monday morning count',
+        createdAt: expect.any(String) as string,
+        createdByName: expect.any(String) as string,
+        acceptedAt: null,
+        acceptedByName: null,
+        version: 0,
+        lines: [
+          {
+            stockItemId: a.id,
+            name: a.name,
+            measure: 'tray',
+            recorded: 5,
+            counted: 4,
+            difference: -1,
+          },
+          {
+            stockItemId: b.id,
+            name: b.name,
+            measure: 'tray',
+            recorded: 8,
+            counted: 8,
+            difference: 0,
+          },
+        ],
+      });
+      expect((await balanceOf(a.id, StockLocation.STORE)).qty).toBe(5);
+      expect(
+        await prisma.stockMovement.count({
+          where: { stockItemId: { in: [a.id, b.id] } },
+        }),
+      ).toBe(before);
+    });
+
+    it('Accept Changes records only the differences, to 3 decimal places (correction #3), and locks the count', async () => {
       const a = await kitchenItem();
       const b = await kitchenItem();
       await opening(a.id, StockLocation.STORE, 8);
@@ -471,40 +555,29 @@ describe('Stock core (e2e)', () => {
         where: { stockItemId: { in: [a.id, b.id] } },
       });
 
-      const response = await count(StaffRole.STOREKEEPER, StockLocation.STORE, [
-        { stockItemId: a.id, counted: 5 },
+      // 2.5 kg of rice is a count the founder asked for (correction #3).
+      const found = await saved(StaffRole.MANAGER, StockLocation.STORE, [
+        { stockItemId: a.id, counted: 2.5 },
         { stockItemId: b.id, counted: 8 },
-      ]).expect(201);
+      ]);
+      const accepted = (await accept(StaffRole.MANAGER, found).expect(200))
+        .body as StockCountResponse;
 
-      // The Storekeeper counts blind: neither the recorded figure nor the
-      // difference comes back (new fixes of 2026-12-28).
-      expect(response.body).toEqual({
-        location: StockLocation.STORE,
-        changes: [],
+      expect(accepted).toMatchObject({
+        id: found.id,
+        status: StockCountStatus.ACCEPTED,
+        version: 1,
+        lines: found.lines,
       });
-      const managers = await count(StaffRole.MANAGER, StockLocation.STORE, [
-        { stockItemId: b.id, counted: 5 },
-      ]).expect(201);
-
-      expect(managers.body).toEqual({
-        location: StockLocation.STORE,
-        changes: [
-          {
-            stockItemId: b.id,
-            name: b.name,
-            recorded: 8,
-            counted: 5,
-            difference: -3,
-          },
-        ],
-      });
-      expect((await balanceOf(a.id, StockLocation.STORE)).qty).toBe(5);
-      // One for each item that differed; none for b's matching first count.
+      expect(accepted.acceptedAt).not.toBeNull();
+      expect(accepted.acceptedByName).toBe(found.createdByName);
+      expect((await balanceOf(a.id, StockLocation.STORE)).qty).toBe(2.5);
+      // One for the item that differed; none for the one that matched.
       expect(
         await prisma.stockMovement.count({
           where: { stockItemId: { in: [a.id, b.id] } },
         }),
-      ).toBe(before + 2);
+      ).toBe(before + 1);
 
       const movement = await prisma.stockMovement.findFirstOrThrow({
         where: { stockItemId: a.id },
@@ -512,24 +585,17 @@ describe('Stock core (e2e)', () => {
       });
       expect({ ...movement, qty: movement.qty.toNumber() }).toMatchObject({
         type: StockMovementType.STOCK_COUNT,
-        qty: -3,
-        ref: 'Stock count',
-        staffId: staffId.STOREKEEPER,
+        qty: -5.5,
+        ref: found.number,
+        staffId: staffId.MANAGER,
       });
+      await expectLedgerHolds(a.id, StockLocation.STORE);
 
-      // 2.5 kg of rice is a count the founder asked for (correction #3).
-      const half = await count(StaffRole.OWNER, StockLocation.STORE, [
-        { stockItemId: a.id, counted: 2.5 },
-      ]).expect(201);
-      expect((half.body as { changes: unknown }).changes).toEqual([
-        {
-          stockItemId: a.id,
-          name: a.name,
-          recorded: 5,
-          counted: 2.5,
-          difference: -2.5,
-        },
-      ]);
+      // Locked: a second tap, and a second screen that read it since.
+      const stale = await accept(StaffRole.MANAGER, found).expect(409);
+      expect(messageOf(stale)).toBe(STALE_VERSION_MESSAGE);
+      const again = await accept(StaffRole.OWNER, accepted).expect(409);
+      expect(messageOf(again)).toBe(COUNT_ACCEPTED_MESSAGE);
       expect((await balanceOf(a.id, StockLocation.STORE)).qty).toBe(2.5);
 
       for (const counted of [2.0005, -0.5]) {
@@ -540,8 +606,173 @@ describe('Stock core (e2e)', () => {
         ).expect(400);
         expect(messageOf(refused)).toEqual([COUNT_WHOLE_MESSAGE]);
       }
+    });
 
-      await expectLedgerHolds(a.id, StockLocation.STORE);
+    it('lets one of two managers accepting a count at once win, moving stock once', async () => {
+      const item = await kitchenItem();
+      await opening(item.id, StockLocation.STORE, 8);
+      const found = await saved(StaffRole.MANAGER, StockLocation.STORE, [
+        { stockItemId: item.id, counted: 6 },
+      ]);
+
+      const answers = await Promise.all([
+        accept(StaffRole.MANAGER, found),
+        accept(StaffRole.OWNER, found),
+      ]);
+
+      expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409]);
+      expect((await balanceOf(item.id, StockLocation.STORE)).qty).toBe(6);
+    });
+
+    it('applies the difference found, so stock issued since the count stays issued', async () => {
+      const item = await kitchenItem();
+      await opening(item.id, StockLocation.STORE, 8);
+      const found = await saved(StaffRole.MANAGER, StockLocation.STORE, [
+        { stockItemId: item.id, counted: 7 },
+      ]);
+      await issue(StaffRole.STOREKEEPER, {
+        location: StockLocation.KITCHEN,
+        stockItemId: item.id,
+        qty: 2,
+      }).expect(201);
+
+      await accept(StaffRole.MANAGER, found).expect(200);
+
+      expect((await balanceOf(item.id, StockLocation.STORE)).qty).toBe(5);
+      await expectLedgerHolds(item.id, StockLocation.STORE);
+    });
+
+    it('refuses a count whose shortage was already corrected, or that more has left than', async () => {
+      const item = await kitchenItem();
+      await opening(item.id, StockLocation.STORE, 8);
+      const counts = [{ stockItemId: item.id, counted: 7 }];
+      const first = await saved(StaffRole.MANAGER, StockLocation.STORE, counts);
+      const second = await saved(
+        StaffRole.MANAGER,
+        StockLocation.STORE,
+        counts,
+      );
+      const third = await saved(StaffRole.MANAGER, StockLocation.STORE, [
+        { stockItemId: item.id, counted: 8 },
+      ]);
+      await accept(StaffRole.MANAGER, first).expect(200);
+
+      const twice = await accept(StaffRole.MANAGER, second).expect(409);
+      expect(messageOf(twice)).toBe(countOutdatedMessage(item.name));
+      // A count that found no difference has nothing to go out of date.
+      await accept(StaffRole.MANAGER, third).expect(200);
+      expect((await balanceOf(item.id, StockLocation.STORE)).qty).toBe(7);
+
+      const empty = await saved(StaffRole.MANAGER, StockLocation.STORE, [
+        { stockItemId: item.id, counted: 0 },
+      ]);
+      await issue(StaffRole.STOREKEEPER, {
+        location: StockLocation.KITCHEN,
+        stockItemId: item.id,
+        qty: 1,
+      }).expect(201);
+      const gone = await accept(StaffRole.MANAGER, empty).expect(409);
+      expect(messageOf(gone)).toBe(countOutdatedMessage(item.name));
+      expect((await balanceOf(item.id, StockLocation.STORE)).qty).toBe(6);
+    });
+
+    it('keeps the recorded figures from the Storekeeper, who saves and never accepts', async () => {
+      const item = await kitchenItem();
+      await opening(item.id, StockLocation.STORE, 8);
+      const kitchens = await saved(StaffRole.MANAGER, StockLocation.KITCHEN, [
+        { stockItemId: item.id, counted: 0 },
+      ]);
+
+      // Neither the recorded figure nor the difference comes back (new
+      // fixes of 2026-12-28).
+      const found = await saved(StaffRole.STOREKEEPER, StockLocation.STORE, [
+        { stockItemId: item.id, counted: 5 },
+      ]);
+      expect(found.lines).toEqual([
+        {
+          stockItemId: item.id,
+          name: item.name,
+          measure: 'tray',
+          recorded: null,
+          counted: 5,
+          difference: null,
+        },
+      ]);
+
+      const refused = await accept(StaffRole.STOREKEEPER, found).expect(403);
+      expect(messageOf(refused)).toBe(ROLE_REFUSED_MESSAGE);
+
+      const read = (role: StaffRole, path: string) =>
+        request(server())
+          .get(`/api/v1/staff/stock/counts${path}`)
+          .set(auth(role));
+      const own = await read(StaffRole.STOREKEEPER, `/${found.id}`).expect(200);
+      expect(own.body).toEqual(found);
+      const managers = await read(StaffRole.MANAGER, `/${found.id}`).expect(
+        200,
+      );
+      expect((managers.body as StockCountResponse).lines[0]).toMatchObject({
+        recorded: 8,
+        counted: 5,
+        difference: -3,
+      });
+
+      // The Store's counts only, and not how many items differed.
+      const elsewhere = await read(
+        StaffRole.STOREKEEPER,
+        `/${kitchens.id}`,
+      ).expect(404);
+      expect(messageOf(elsewhere)).toBe(STOCK_COUNT_NOT_FOUND_MESSAGE);
+      const list = (role: StaffRole, query = '') =>
+        read(role, `?pageSize=100${query}`).expect(200);
+      const stores = (await list(StaffRole.STOREKEEPER, '&location=KITCHEN'))
+        .body as StockCountPageResponse;
+      expect(stores.data.map((row) => row.location)).not.toContain(
+        StockLocation.KITCHEN,
+      );
+      expect(stores.data[0]).toMatchObject({
+        id: found.id,
+        items: 1,
+        differences: null,
+      });
+      const waiting = (await list(StaffRole.MANAGER, '&status=WAITING'))
+        .body as StockCountPageResponse;
+      expect(waiting.data[0]).toMatchObject({ id: found.id, differences: 1 });
+      expect(waiting.data.map((row) => row.id)).toContain(kitchens.id);
+      await read(StaffRole.WAITER, '').expect(403);
+      await read(StaffRole.MANAGER, '?status=OPEN').expect(400);
+
+      await accept(StaffRole.MANAGER, found).expect(200);
+      expect((await balanceOf(item.id, StockLocation.STORE)).qty).toBe(5);
+    });
+
+    it('lists each counted item in the Stock Counts report', async () => {
+      const item = await kitchenItem();
+      await opening(item.id, StockLocation.STORE, 5);
+      const found = await saved(StaffRole.MANAGER, StockLocation.STORE, [
+        { stockItemId: item.id, counted: 4 },
+      ]);
+      const report = (
+        await request(server())
+          .get('/api/v1/staff/reports/stock-counts?pageSize=100')
+          .set(auth(StaffRole.MANAGER))
+          .expect(200)
+      ).body as { data: { number: string }[] };
+
+      expect(report.data.filter((row) => row.number === found.number)).toEqual([
+        {
+          number: found.number,
+          at: found.createdAt,
+          location: StockLocation.STORE,
+          status: StockCountStatus.WAITING,
+          staffName: found.createdByName,
+          name: item.name,
+          measure: 'tray',
+          recorded: 5,
+          counted: 4,
+          difference: -1,
+        },
+      ]);
     });
 
     it('lets only the storekeeper count the Store, and managers any location', async () => {
@@ -557,7 +788,10 @@ describe('Stock core (e2e)', () => {
         expect(messageOf(refused)).toBe(COUNT_ROLE_MESSAGE);
       }
 
-      await count(StaffRole.MANAGER, StockLocation.KITCHEN, counts).expect(201);
+      await accept(
+        StaffRole.MANAGER,
+        await saved(StaffRole.MANAGER, StockLocation.KITCHEN, counts),
+      ).expect(200);
       expect((await balanceOf(item.id, StockLocation.KITCHEN)).qty).toBe(1);
     });
 
@@ -583,27 +817,35 @@ describe('Stock core (e2e)', () => {
 
     it('needs the Owner for a difference above the Owner Approval Limit (Q28), and counts it toward the day', async () => {
       // One batch of the drink is worth more than the limit.
-      const refused = await count(StaffRole.STOREKEEPER, StockLocation.STORE, [
+      const dear = await saved(StaffRole.STOREKEEPER, StockLocation.STORE, [
         { stockItemId: barStockId, counted: 1 },
-      ]).expect(403);
+      ]);
+      const refused = await accept(StaffRole.MANAGER, dear).expect(403);
       expect(messageOf(refused)).toBe(
         approvalLimitMessage(LIMITED_DECISIONS.stockCount, approvalLimitKobo),
       );
       expect((await balanceOf(barStockId, StockLocation.STORE)).qty).toBe(0);
 
-      await opening(barStockId, StockLocation.STORE, 1);
+      // The refusal changed nothing, so the Owner accepts the same count.
+      await accept(StaffRole.OWNER, dear).expect(200);
       expect((await balanceOf(barStockId, StockLocation.STORE)).qty).toBe(1);
 
-      // A count of a cheap item by the Storekeeper is recorded in the
-      // Daily Approval Limit's ledger, at its value (zero for a Kitchen
-      // item with no purchase cost yet, so it writes no row).
+      // An accepted count is recorded in the Daily Approval Limit's ledger,
+      // at its value: zero for a Kitchen item with no purchase cost yet, so
+      // it writes no row. Saving decides nothing, whatever it is worth.
       const portion = await kitchenItem();
-      await count(StaffRole.STOREKEEPER, StockLocation.STORE, [
-        { stockItemId: portion.id, counted: 3 },
-      ]).expect(201);
+      await accept(
+        StaffRole.MANAGER,
+        await saved(StaffRole.STOREKEEPER, StockLocation.STORE, [
+          { stockItemId: portion.id, counted: 3 },
+        ]),
+      ).expect(200);
       expect(
         await prisma.approvalLedger.count({
-          where: { staffId: staffId.STOREKEEPER, action: 'stock.count' },
+          where: {
+            staffId: { in: [staffId.STOREKEEPER!, staffId.MANAGER!] },
+            action: 'stock.count',
+          },
         }),
       ).toBe(0);
     });
@@ -634,9 +876,10 @@ describe('Stock core (e2e)', () => {
         where: { staffId: staffId.MANAGER, action: 'stock.count' },
       });
 
-      await count(StaffRole.MANAGER, StockLocation.BAR, [
+      const found = await saved(StaffRole.MANAGER, StockLocation.BAR, [
         { stockItemId: cheapStock.id, counted: 2 },
-      ]).expect(201);
+      ]);
+      await accept(StaffRole.MANAGER, found).expect(200);
 
       const rows = await prisma.approvalLedger.findMany({
         where: { staffId: staffId.MANAGER, action: 'stock.count' },
@@ -645,7 +888,7 @@ describe('Stock core (e2e)', () => {
       expect(rows).toHaveLength(before + 1);
       expect(rows[0]).toMatchObject({
         amountKobo: 300000,
-        ref: StockLocation.BAR,
+        ref: found.number,
         businessDate: watToday(new Date()),
       });
     });
@@ -682,9 +925,12 @@ describe('Stock core (e2e)', () => {
         Math.floor(approvalLimitKobo / 2),
       );
 
-      const refused = await count(StaffRole.STOREKEEPER, StockLocation.STORE, [
-        { stockItemId: dear.id, counted: 1 },
-      ]).expect(403);
+      const refused = await accept(
+        StaffRole.MANAGER,
+        await saved(StaffRole.STOREKEEPER, StockLocation.STORE, [
+          { stockItemId: dear.id, counted: 1 },
+        ]),
+      ).expect(403);
       expect(messageOf(refused)).toBe(
         approvalLimitMessage(LIMITED_DECISIONS.stockCount, approvalLimitKobo),
       );
@@ -692,24 +938,23 @@ describe('Stock core (e2e)', () => {
 
       // Within the limit, the day's ledger holds the servings' value.
       const cheap = await pairedDrink('store-cheap', 10000);
-      await count(StaffRole.STOREKEEPER, StockLocation.STORE, [
+      const found = await saved(StaffRole.STOREKEEPER, StockLocation.STORE, [
         { stockItemId: cheap.id, counted: 2 },
-      ]).expect(201);
+      ]);
+      await accept(StaffRole.MANAGER, found).expect(200);
 
       const row = await prisma.approvalLedger.findFirstOrThrow({
-        where: { staffId: staffId.STOREKEEPER, action: 'stock.count' },
+        where: { staffId: staffId.MANAGER, action: 'stock.count' },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       });
       expect(row).toMatchObject({
         amountKobo: 2 * 12 * 10000,
-        ref: StockLocation.STORE,
+        ref: found.number,
       });
     });
 
-    it('needs an Idempotency-Key, and a retry replays the first count instead of undoing later moves', async () => {
+    it('needs an Idempotency-Key, and a retry replays the first count instead of saving another', async () => {
       const item = await kitchenItem({ factor: 10 });
-      await opening(item.id, StockLocation.KITCHEN, 12);
-      await opening(item.id, StockLocation.STORE, 1);
       const counts = [{ stockItemId: item.id, counted: 10 }];
 
       const missing = await request(server())
@@ -720,33 +965,21 @@ describe('Stock core (e2e)', () => {
       expect(messageOf(missing)).toBe(IDEMPOTENCY_KEY_REQUIRED);
 
       const key = randomUUID();
-      const first = await count(
-        StaffRole.MANAGER,
-        StockLocation.KITCHEN,
-        counts,
-        undefined,
-        key,
-      ).expect(201);
-      expect((await balanceOf(item.id, StockLocation.KITCHEN)).qty).toBe(10);
-
-      // A pack reaches the Kitchen before the lost response is retried.
-      await issue(StaffRole.STOREKEEPER, {
-        location: StockLocation.KITCHEN,
-        stockItemId: item.id,
-        qty: 1,
-      }).expect(201);
-
-      const replay = await count(
-        StaffRole.MANAGER,
-        StockLocation.KITCHEN,
-        counts,
-        undefined,
-        key,
-      ).expect(201);
+      const send = () =>
+        count(
+          StaffRole.MANAGER,
+          StockLocation.KITCHEN,
+          counts,
+          undefined,
+          key,
+        ).expect(201);
+      const first = await send();
+      const replay = await send();
 
       expect(replay.body).toEqual(first.body);
-      expect((await balanceOf(item.id, StockLocation.KITCHEN)).qty).toBe(20);
-      await expectLedgerHolds(item.id, StockLocation.KITCHEN);
+      expect(
+        await prisma.stockCountLine.count({ where: { stockItemId: item.id } }),
+      ).toBe(1);
     });
   });
 

@@ -1186,13 +1186,14 @@ describe('Reports (e2e)', () => {
       'sales',
       'kitchen-crosscheck',
       'stock-movements',
+      'stock-counts',
       'waste',
       'maintenance',
       'vendor-spend',
     ];
     const cashiers = ['payments', 'cash', 'transfers'];
 
-    it('lets the Owner and Managers read all nine', async () => {
+    it('lets the Owner and Managers read them all', async () => {
       for (const role of [StaffRole.OWNER, StaffRole.MANAGER]) {
         for (const path of [...managersOnly, ...cashiers]) {
           await get(role, `${path}?from=${D1}&to=${D2}`).expect(200);

@@ -2,24 +2,21 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import {
   Prisma,
-  StaffRole,
   StockKind,
   StockLocation,
   StockMovementType,
 } from '../../generated/cnc-client';
 import { AuditService, staffActor } from '../audit/audit.service';
 import type { StaffPrincipal } from '../auth/staff-principal';
-import { isManager, ROLE_REFUSED_MESSAGE } from '../auth/staff-roles';
+import { ROLE_REFUSED_MESSAGE } from '../auth/staff-roles';
 import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
 } from '../common/dto/pagination.query';
 import {
-  LIMITED_DECISIONS,
   MoneyControlService,
   OWNER_ONLY_ACTIONS,
 } from '../money-control/money-control.service';
@@ -31,7 +28,6 @@ import {
   StockAdjustDirection,
   type CreateStockItemRequest,
   type StockAdjustRequest,
-  type StockCountRequest,
   type StockIssueRequest,
   type UpdateStockItemRequest,
 } from './dto/stock.request';
@@ -39,8 +35,6 @@ import type {
   StockAdjustResponse,
   StockBalancePageResponse,
   StockBalancesQuery,
-  StockCountChangeResponse,
-  StockCountResponse,
   StockIssueResponse,
   StockItemResponse,
   StockMovementPageResponse,
@@ -55,13 +49,11 @@ import {
   scopedStockLocation,
 } from './stock-locations';
 import {
-  COUNT_ROLE_MESSAGE,
   ISSUE_ITEM_MESSAGE,
   LOCATION_ITEM_MESSAGE,
   STOCK_ITEM_NOT_FOUND_MESSAGE,
   WHOLE_ABOVE_ZERO_MESSAGE,
 } from './stock-messages';
-import { stockValueAtKobo } from './stock-value';
 
 type Tx = Prisma.TransactionClient;
 
@@ -101,9 +93,9 @@ function stockItemView(item: StockItemRow): StockItemResponse {
 
 /**
  * Stock & Requests' stock core (plan §5.4, §7.6; card C4-2): balances and
- * movements, the Storekeeper's direct issue, the stock count, the Owner's
- * Correct Balance, and stock items with their units. Requests, purchases
- * and waste are C5's.
+ * movements, the Storekeeper's direct issue, the Owner's Correct
+ * Balance, and stock items with their units. Stock counts are in
+ * `StockCountsService`; requests, purchases and waste are C5's.
  *
  * Every command is one transaction (A6) whose stock changes go through
  * `StockLedgerService` and whose audit row is written in it.
@@ -356,157 +348,6 @@ export class StockService {
       units,
       storeQty: storeQty ?? 0,
       destinationQty: destinationQty ?? 0,
-    };
-  }
-
-  /**
-   * `stock.count`: record what was counted at one location. Only the
-   * differences from the recorded balances are written, as Stock Count
-   * movements (plan §7.6).
-   *
-   * - The Storekeeper counts the Store; managers count any location.
-   * - The balances are locked while they are read and moved, so a sale or
-   *   an issue landing mid-count cannot be counted over.
-   * - **Q28's default:** the differences are valued as waste is valued
-   *   (`stockValueAtKobo`) and checked like a money decision: above the
-   *   Owner Approval Limit only the Owner may record them, and the value
-   *   counts toward the Daily Approval Limit. A count with no difference
-   *   decides nothing and is never limited. A Store count is in packs, so
-   *   its difference is valued per pack (Q25), as a Store write-off is.
-   *
-   * The role rule is checked before the idempotency service runs, as
-   * Correct Balance's Owner rule is.
-   */
-  assertMayCount(actor: StaffPrincipal, location: StockLocation): void {
-    const storekeeperAtStore =
-      actor.role === StaffRole.STOREKEEPER && location === StockLocation.STORE;
-
-    if (!isManager(actor.role) && !storekeeperAtStore) {
-      throw new ForbiddenException(COUNT_ROLE_MESSAGE);
-    }
-  }
-
-  /**
-   * Runs inside the idempotency service's transaction: a count writes
-   * `counted − recorded` as read at the time, so a retry after a lost
-   * response would undo any sale or issue that landed in between. The key
-   * makes the retry replay the first answer instead.
-   */
-  async count(
-    tx: Tx,
-    actor: StaffPrincipal,
-    request: StockCountRequest,
-    ipAddress: string,
-  ): Promise<StockCountResponse> {
-    this.assertMayCount(actor, request.location);
-
-    const ids = request.counts.map((line) => line.stockItemId);
-    const items = await tx.stockItem.findMany({
-      where: { id: { in: ids } },
-      select: {
-        id: true,
-        name: true,
-        kind: true,
-        factor: true,
-        menuItemId: true,
-      },
-    });
-    const byId = new Map(items.map((item) => [item.id, item]));
-
-    for (const line of request.counts) {
-      const item = byId.get(line.stockItemId);
-
-      if (item === undefined) {
-        throw new NotFoundException(STOCK_ITEM_NOT_FOUND_MESSAGE);
-      }
-
-      if (!locationHolds(item.kind, request.location)) {
-        throw new BadRequestException(LOCATION_ITEM_MESSAGE);
-      }
-    }
-
-    const recorded = await this.ledger.lockBalances(tx, ids, request.location);
-
-    const changes: StockCountChangeResponse[] = [];
-    let valueKobo = 0;
-
-    for (const line of request.counts) {
-      const item = byId.get(line.stockItemId);
-      if (item === undefined) continue;
-
-      const before = recorded.get(item.id) ?? 0;
-      const difference = roundQty(line.counted - before);
-
-      if (difference === 0) continue;
-
-      changes.push({
-        stockItemId: item.id,
-        name: item.name,
-        recorded: before,
-        counted: line.counted,
-        difference,
-      });
-
-      // The Store counts packs; the Kitchen and the Bar count units.
-      // `stockValueAtKobo` values each as its location holds it, as a
-      // write-off of the same goods is valued (Q25).
-      valueKobo += await stockValueAtKobo(
-        tx,
-        item,
-        request.location,
-        difference,
-      );
-    }
-
-    if (changes.length > 0) {
-      await this.money.withinLimit(tx, actor, {
-        amountKobo: valueKobo,
-        what: LIMITED_DECISIONS.stockCount,
-        count: true,
-        action: 'stock.count',
-        ref: request.location,
-      });
-    }
-
-    const ref = request.reason || 'Stock count';
-
-    for (const change of changes) {
-      await this.ledger.move(tx, {
-        stockItemId: change.stockItemId,
-        location: request.location,
-        qty: change.difference,
-        type: StockMovementType.STOCK_COUNT,
-        ref,
-        staffId: actor.id,
-      });
-    }
-
-    await this.audit.record(
-      {
-        actor: staffActor(actor),
-        action: 'stock.count',
-        ref: request.location,
-        after: {
-          location: request.location,
-          changes: changes.map((change) => ({
-            item: change.name,
-            recorded: change.recorded,
-            counted: change.counted,
-            difference: change.difference,
-          })),
-        },
-        reason: request.reason ?? null,
-        ipAddress,
-      },
-      tx,
-    );
-
-    // What was recorded is for the Manager and the Owner (the founder's new
-    // fixes of 2026-12-28): a Storekeeper counts blind, and is not told what
-    // the count found either. The audit row above keeps it for a manager.
-    return {
-      location: request.location,
-      changes: isManager(actor.role) ? changes : [],
     };
   }
 

@@ -4,7 +4,8 @@
  *
  * The documents are the staff app's own names, as its `print` command
  * sends them: the print dialog's kinds (`components/cnc/print.tsx`), the
- * attendance report and a report's CSV export. The demo accepted any text;
+ * attendance report, a stock count, and a report or list (its CSV export,
+ * or on A4 as `report`). The demo accepted any text;
  * the server keeps the log to the documents a screen can print, so a row
  * names something a reader recognises.
  */
@@ -16,6 +17,8 @@ export const PRINT_DOCUMENTS = [
   'staff',
   'attendance',
   'CSV export',
+  'report',
+  'stock count',
 ] as const;
 
 export type PrintDocument = (typeof PRINT_DOCUMENTS)[number];
