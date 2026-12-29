@@ -20,6 +20,7 @@ import { STALE_VERSION_MESSAGE } from '../src/prisma/optimistic-version';
 import {
   ALREADY_RESERVED_MESSAGE,
   GUESTS_SEATED_MESSAGE,
+  TABLE_RESERVED_MESSAGE,
 } from '../src/reception/reception-messages';
 import { insufficientStockMessage } from '../src/stock/stock-messages';
 import { createTestApp } from './create-test-app';
@@ -448,12 +449,12 @@ describe('C4 races (e2e)', () => {
       ).toBe(1);
     });
 
-    it('a booking two minutes ahead and a walk-in seated at once: walk-in winning refuses the booking; booking winning leaves the table free until then', async () => {
+    it('a booking two minutes ahead and a walk-in seated at once: one wins', async () => {
       const tableId = tables[7];
-      // Under the 2026-12-18 instantWindow rule, a future booking does not
-      // lock the table before its start time, so if the booking wins the lock
-      // first, the walk-in still succeeds (201). If the walk-in wins first,
-      // its 3-hour seatedWindow blocks the booking (409 GUESTS_SEATED_MESSAGE).
+      // A booking holds its table from 30 minutes before its time
+      // (`BOOKING_LEAD_MINUTES`), so one two minutes ahead refuses the
+      // walk-in, and guests seated now refuse the booking (`seatedWindow`).
+      // Whichever takes the table's lock first wins.
       const away = watMinutesOfDay(new Date()) + 2;
       const date = away < 1440 ? dayFromToday(0) : dayFromToday(1);
       const start = away % 1440;
@@ -485,20 +486,21 @@ describe('C4 races (e2e)', () => {
         ]);
         const [booking, seating] = results;
 
-        expect(seating.status).toBe(201);
-        expect([201, 409]).toContain(booking.status);
+        const bookingWon = booking.status === 201;
 
-        if (booking.status === 409) {
-          expect(messageOf(booking)).toBe(GUESTS_SEATED_MESSAGE);
-        }
+        expect(booking.status).toBe(bookingWon ? 201 : 409);
+        expect(seating.status).toBe(bookingWon ? 409 : 201);
+        expect(messageOf(bookingWon ? seating : booking)).toBe(
+          bookingWon ? TABLE_RESERVED_MESSAGE : GUESTS_SEATED_MESSAGE,
+        );
 
         const bookings = await prisma.reservation.count({ where: { tableId } });
         const seatings = await prisma.tableSession.count({
           where: { tableId, endedAt: null },
         });
 
-        expect(seatings).toBe(1);
-        expect(bookings).toBe(booking.status === 201 ? 1 : 0);
+        expect(seatings).toBe(bookingWon ? 0 : 1);
+        expect(bookings).toBe(bookingWon ? 1 : 0);
       } finally {
         await prisma.openingHoursDay.update({
           where: { dayOfWeek: bookingDay!.dayOfWeek },
