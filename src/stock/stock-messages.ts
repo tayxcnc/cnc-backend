@@ -108,6 +108,26 @@ export const COUNT_EMPTY_MESSAGE = 'Enter at least one counted figure.';
 export const COUNT_WHOLE_MESSAGE =
   'Counted figures must be zero or more, with up to 3 decimal places.';
 
+/*
+ * Accepting a saved count (the founder's new fixes of 2026-12-29). New: the
+ * demo corrected the balances as it saved the count.
+ */
+
+/** A stock count id that names nothing, or one the actor may not read (404). */
+export const STOCK_COUNT_NOT_FOUND_MESSAGE = 'Stock count not found.';
+
+/** Accept Changes on a count already accepted (409). */
+export const COUNT_ACCEPTED_MESSAGE =
+  'This stock count was already accepted. It cannot be changed.';
+
+/** Accept Changes when an item's balance no longer fits the count (409). */
+export function countOutdatedMessage(itemName: string): string {
+  return `The stock of ${itemName} has changed since this count, so it cannot be accepted. Count it again.`;
+}
+
+/** A counts filter naming an unknown status (400). */
+export const COUNT_STATUS_FILTER_MESSAGE = 'Choose a count status.';
+
 /** `stock.adjust` (and, on the server, `stock.count`): an item the location does not hold. */
 export const LOCATION_ITEM_MESSAGE = 'Choose an item for this location.';
 

@@ -103,7 +103,10 @@ export class StockCountLineRequest {
   counted!: number;
 }
 
-/** Body of `POST /staff/stock/counts`: `stock.count`. */
+/** Body of `POST /staff/stock/counts/:id/accept`: Accept Changes. */
+export class AcceptStockCountRequest extends VersionedWriteDto {}
+
+/** Body of `POST /staff/stock/counts`: `stock.count` (Save Count). */
 export class StockCountRequest {
   @ApiProperty({ enum: StockLocation, enumName: 'StockLocation' })
   @IsEnum(StockLocation, { message: STOCK_LOCATION_MESSAGE })
@@ -113,8 +116,8 @@ export class StockCountRequest {
     type: StockCountLineRequest,
     isArray: true,
     description:
-      'The counted figures, one per item. Only differences from the ' +
-      'recorded balance are written. "' +
+      'The counted figures, one per item. They are kept as counted, and ' +
+      'no balance moves until a manager accepts the count. "' +
       LINES_DUPLICATE_MESSAGE +
       '" for an item named twice.',
   })
@@ -130,7 +133,7 @@ export class StockCountRequest {
   counts!: StockCountLineRequest[];
 
   @ApiPropertyOptional({
-    description: 'Shown as the movements’ reference; "Stock count" when blank.',
+    description: 'A note on the count, for example Monday morning count.',
     maxLength: REASON_MAX_LENGTH,
   })
   @OptionalText('reason', REASON_MAX_LENGTH)

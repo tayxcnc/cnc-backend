@@ -4,6 +4,38 @@ What each fix from the iPad fix pack and its batch 2 brief changed in this
 repository, and every decision taken without the founder's confirmation.
 Newest entries go at the top.
 
+## The founder's new fixes of 2026-12-29
+
+Branch `fix/new-fixes-2026-12-29`, with the migrations
+`20261229120000_stock_counts`, `20261229121000_menu_sections` and
+`20261229122000_recipes`. The rules and their reasons are in
+`docs/conventions.md` under the same heading. Release this before the staff
+app.
+
+- **Stock counts** are saved without changing the stock. A Manager or the
+  Owner accepts the changes, which corrects the balances and locks the count.
+  `GET /staff/reports/stock-counts` reports every item counted.
+- **The menu** has two new sections: Celebrations, with the four Celebration
+  packages, and Bottles and Cans, with the 35 bottled and canned drinks. No
+  name or price changed. Affogato was already ₦8,600.
+- **The pork options left** are gone: bacon from The Grand English and the
+  Pork topping from the Margherita.
+- **Recipes** for 79 food items and 73 drinks, with 180 ingredients, from the
+  founder's workbook.
+- **Instagram** opens `https://www.instagram.com/cncdining`.
+
+Decided without the founder's confirmation: a Storekeeper still counts
+without seeing the recorded figures, and a manager accepts; accepting applies
+the differences, so sales made after the count are kept; the 73 drinks with
+recipes go on kitchen dockets and use kitchen stock; Celebrations stays off
+the website while its packages are In House Only; the tea in Jasmine Green
+Tea is stocked as "Jasmine green tea leaves", because the drink has a stock
+item of its own name.
+
+Left as the workbook has them, for the founder to complete: Thai curry has no
+amount of prawns, Coconut Harissa Chicken none of rice, and the Margherita
+none for its Chicken and Beef toppings.
+
 ## The founder's new fixes of 2026-12-28
 
 Branch `fix/founder-fixes-2026-12-28`, with the migration

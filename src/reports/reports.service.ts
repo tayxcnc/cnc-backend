@@ -12,6 +12,7 @@ import { watToday } from '../common/wat';
 import { MENU_ORDER } from '../menu/menu.service';
 import { departmentShares, type DepartmentShare } from '../orders/order-totals';
 import { CncPrismaService } from '../prisma/cnc-prisma.service';
+import { StockCountsService } from '../stock/stock-counts.service';
 import { StockService } from '../stock/stock.service';
 import { WasteService } from '../waste/waste.service';
 import type { SalesReportQuery } from './dto/reports.request';
@@ -24,6 +25,7 @@ import {
   type SalesItemResponse,
   type SalesOrderRowResponse,
   type SalesReportResponse,
+  type StockCountsReportResponse,
   type StockMovementsReportResponse,
   type TransfersReportResponse,
   type VendorSpendReportResponse,
@@ -131,6 +133,7 @@ export class ReportsService {
   constructor(
     private readonly prisma: CncPrismaService,
     private readonly stock: StockService,
+    private readonly counts: StockCountsService,
     private readonly wasteEntries: WasteService,
     private readonly repairs: MaintenanceService,
   ) {}
@@ -425,6 +428,27 @@ export class ReportsService {
     );
 
     return { ...answer, from: period.fromIso, to: period.toIso };
+  }
+
+  /** Stock Counts: the items of every count saved in the range, newest first. */
+  async stockCounts(
+    query: ReportPeriodQuery,
+  ): Promise<StockCountsReportResponse> {
+    const { page, pageSize } = pageOf(query);
+    const period = reportPeriod(query, 'The stock counts report');
+    const answer = await this.counts.reportPage(
+      { start: period.start, end: period.end },
+      page,
+      pageSize,
+    );
+
+    return {
+      ...answer,
+      page,
+      pageSize,
+      from: period.fromIso,
+      to: period.toIso,
+    };
   }
 
   /**

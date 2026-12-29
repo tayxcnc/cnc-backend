@@ -187,7 +187,7 @@ describe('reference data', () => {
         mapLat: 9.897137833050548,
         mapLng: 8.889460545696355,
         socialLinks: {
-          instagram: 'https://www.instagram.com/cnc_dining',
+          instagram: 'https://www.instagram.com/cncdining',
           x: 'https://x.com/cnc_dining',
         },
       });

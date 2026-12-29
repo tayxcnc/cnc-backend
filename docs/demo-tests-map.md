@@ -151,7 +151,7 @@ run.
 | `payments.test.cjs` | settings keep business details and printer width | `test/settings.e2e-spec.ts` | "lets a manager change the printer and an alert, and moves the version" + "never lets the name, the address or the phone end up blank" + "answers out-of-range values in the demo’s words" |
 | `stock.test.cjs` | kitchen requests whole purchase units and the store issues them as portions | `test/stock-requests.e2e-spec.ts` | "kitchen requests whole purchase units and the store issues them as portions" |
 | `stock.test.cjs` | the storekeeper can issue directly to the bar in whole units | `test/c4-demo-ports.e2e-spec.ts` | "the storekeeper can issue directly to the bar in whole units" |
-| `stock.test.cjs` | stock count records only the differences, in whole numbers | `test/stock.e2e-spec.ts` | "stock count records only the differences, to 3 decimal places (correction #3)" |
+| `stock.test.cjs` | stock count records only the differences, in whole numbers | `test/stock.e2e-spec.ts` | "Accept Changes records only the differences, to 3 decimal places (correction #3), and locks the count" |
 | `stock.test.cjs` | correct balance takes Add or Remove, a whole number and a reason | `test/stock.e2e-spec.ts` | "correct balance takes Add or Remove, a quantity to 3 decimal places and a reason" |
 | `stock.test.cjs` | waste must be a whole quantity | `src/waste/waste-rules.spec.ts` | "takes a decimal quantity, up to 3 places (correction #3)" |
 | `stock.test.cjs` | reception must record a guest email for a reservation | `test/reception.e2e-spec.ts` | "reception must record a guest email for a reservation" |

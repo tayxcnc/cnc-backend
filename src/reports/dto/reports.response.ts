@@ -5,7 +5,10 @@ import {
   PaymentMethod,
 } from '../../../generated/cnc-client';
 import { RepairResponse } from '../../assets/dto/assets.response';
-import { StockMovementResponse } from '../../stock/dto/stock.response';
+import {
+  StockCountReportRowResponse,
+  StockMovementResponse,
+} from '../../stock/dto/stock.response';
 import { WasteResponse } from '../../waste/dto/waste.response';
 
 /**
@@ -210,6 +213,12 @@ export class TransfersReportResponse extends ReportPageBase {
 export class StockMovementsReportResponse extends ReportPageBase {
   @ApiProperty({ type: StockMovementResponse, isArray: true })
   data!: StockMovementResponse[];
+}
+
+/** Reports → Stock Counts. */
+export class StockCountsReportResponse extends ReportPageBase {
+  @ApiProperty({ type: StockCountReportRowResponse, isArray: true })
+  data!: StockCountReportRowResponse[];
 }
 
 /** One waste entry, with the Lagos date it was logged. */

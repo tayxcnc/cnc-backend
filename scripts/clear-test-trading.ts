@@ -71,6 +71,8 @@ export const CLEARED: readonly { table: string; where?: string }[] = [
   },
   { table: 'WasteEntry' },
   { table: 'StockRequest' },
+  // StockCountLine cascades.
+  { table: 'StockCount' },
   // The tasks the app raised about a purchase; TaskHistory cascades.
   { table: 'Task', where: `"purchaseId" IS NOT NULL` },
   { table: 'PurchaseLine' },

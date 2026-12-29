@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsString, MaxLength, ValidateIf } from 'class-validator';
 import {
+  StockCountStatus,
   StockKind,
   StockLocation,
   StockMovementType,
@@ -9,7 +10,10 @@ import {
 import { PaginationQuery } from '../../common/dto/pagination.query';
 import { isSent } from '../../common/is-sent';
 import { trimText } from '../../common/trim-text';
-import { STOCK_LOCATION_MESSAGE } from '../stock-messages';
+import {
+  COUNT_STATUS_FILTER_MESSAGE,
+  STOCK_LOCATION_MESSAGE,
+} from '../stock-messages';
 
 /** A stock item as the stock routes answer it. */
 export class StockItemResponse {
@@ -158,27 +162,113 @@ export class StockIssueResponse {
   destinationQty!: number;
 }
 
-/** One difference a stock count recorded. */
-export class StockCountChangeResponse {
-  @ApiProperty() stockItemId!: string;
-  @ApiProperty() name!: string;
-  @ApiProperty() recorded!: number;
-  @ApiProperty() counted!: number;
-  @ApiProperty({ description: 'counted − recorded; never zero.' })
-  difference!: number;
+/** `GET /staff/stock/counts`. */
+export class StockCountsQuery extends PaginationQuery {
+  @ApiPropertyOptional({
+    enum: StockLocation,
+    enumName: 'StockLocation',
+    description: 'One location’s counts. A Storekeeper reads the Store’s only.',
+  })
+  @ValidateIf(isSent)
+  @IsEnum(StockLocation, { message: STOCK_LOCATION_MESSAGE })
+  location?: StockLocation;
+
+  @ApiPropertyOptional({ enum: StockCountStatus, enumName: 'StockCountStatus' })
+  @ValidateIf(isSent)
+  @IsEnum(StockCountStatus, { message: COUNT_STATUS_FILTER_MESSAGE })
+  status?: StockCountStatus;
 }
 
-export class StockCountResponse {
+/** One item of a stock count. */
+export class StockCountLineResponse {
+  @ApiProperty() stockItemId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({
+    description: 'What it is counted in: Bought As at the Store, else Used As.',
+    example: 'tray',
+  })
+  measure!: string;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'What the system held when the count was saved. Null for a ' +
+      'Storekeeper, who counts blind.',
+  })
+  recorded!: number | null;
+  @ApiProperty({ description: 'What was on the shelf.' })
+  counted!: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'counted − recorded; zero when they matched. Null as above.',
+  })
+  difference!: number | null;
+}
+
+/** What a stock count is, without its lines. */
+class StockCountHeadResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty({ example: 'SC-000001' }) number!: string;
   @ApiProperty({ enum: StockLocation, enumName: 'StockLocation' })
   location!: StockLocation;
   @ApiProperty({
-    type: StockCountChangeResponse,
-    isArray: true,
+    enum: StockCountStatus,
+    enumName: 'StockCountStatus',
     description:
-      'Only the items whose count differed; empty when none did, and ' +
-      'always empty for a Storekeeper, who is not shown recorded figures.',
+      'WAITING until a manager accepts it, then ACCEPTED: its differences ' +
+      'have been written to the balances and it cannot change.',
   })
-  changes!: StockCountChangeResponse[];
+  status!: StockCountStatus;
+  @ApiProperty({ description: 'Blank when none was written.' }) note!: string;
+  @ApiProperty({ description: 'When it was saved (ISO 8601, UTC).' })
+  createdAt!: string;
+  @ApiProperty() createdByName!: string;
+  @ApiProperty({ type: String, nullable: true }) acceptedAt!: string | null;
+  @ApiProperty({ type: String, nullable: true }) acceptedByName!: string | null;
+  @ApiProperty({ description: 'For Accept Changes.' }) version!: number;
+}
+
+/** A saved stock count: the summary Save Count shows. */
+export class StockCountResponse extends StockCountHeadResponse {
+  @ApiProperty({ type: StockCountLineResponse, isArray: true })
+  lines!: StockCountLineResponse[];
+}
+
+/** One count in the list. */
+export class StockCountSummaryResponse extends StockCountHeadResponse {
+  @ApiProperty({ description: 'How many items were counted.' }) items!: number;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'How many of them differed. Null for a Storekeeper.',
+  })
+  differences!: number | null;
+}
+
+export class StockCountPageResponse {
+  @ApiProperty({ type: StockCountSummaryResponse, isArray: true })
+  data!: StockCountSummaryResponse[];
+  @ApiProperty() page!: number;
+  @ApiProperty() pageSize!: number;
+  @ApiProperty() total!: number;
+}
+
+/** One counted item in Reports → Stock Counts. */
+export class StockCountReportRowResponse {
+  @ApiProperty({ example: 'SC-000001' }) number!: string;
+  @ApiProperty({ description: 'When the count was saved (ISO 8601, UTC).' })
+  at!: string;
+  @ApiProperty({ enum: StockLocation, enumName: 'StockLocation' })
+  location!: StockLocation;
+  @ApiProperty({ enum: StockCountStatus, enumName: 'StockCountStatus' })
+  status!: StockCountStatus;
+  @ApiProperty() staffName!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty() measure!: string;
+  @ApiProperty() recorded!: number;
+  @ApiProperty() counted!: number;
+  @ApiProperty() difference!: number;
 }
 
 export class StockAdjustResponse {

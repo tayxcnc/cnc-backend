@@ -15,6 +15,7 @@ import {
   MaintenanceReportResponse,
   PaymentsReportResponse,
   SalesReportResponse,
+  StockCountsReportResponse,
   StockMovementsReportResponse,
   TransfersReportResponse,
   VendorSpendReportResponse,
@@ -41,7 +42,7 @@ const ROLE_REFUSED = {
 /**
  * Reports (plan §5.4, §6.1, §10; card C8-1), beside the Kitchen Crosscheck
  * and Cash Reconciliation (C4). Who reads which follows the staff app's
- * Reports screen: managers read all nine; the Cashier reads Payments
+ * Reports screen: managers read all of them; the Cashier reads Payments
  * Received, Cash Reconciliation and Daily Transfers only (`@Roles(CASHIER)`
  * is "R(Cashier)": the Cashier and managers). Every other role is refused
  * every report.
@@ -135,6 +136,26 @@ export class ReportsController {
     @Query() query: ReportPeriodQuery,
   ): Promise<StockMovementsReportResponse> {
     return this.reports.stockMovements(query);
+  }
+
+  @Get('stock-counts')
+  @Roles()
+  @ApiOperation({
+    operationId: 'staffReportStockCounts',
+    summary: 'Stock Counts',
+    description:
+      'Every item on the stock counts saved in the range (by their Jos ' +
+      'day), newest count first: what the system held, what was counted ' +
+      'and the difference. Managers only.',
+  })
+  @ApiResponse({ status: 200, type: StockCountsReportResponse })
+  @ApiResponse(BAD_RANGE)
+  @ApiResponse(UNSIGNED)
+  @ApiResponse(ROLE_REFUSED)
+  stockCounts(
+    @Query() query: ReportPeriodQuery,
+  ): Promise<StockCountsReportResponse> {
+    return this.reports.stockCounts(query);
   }
 
   @Get('waste')

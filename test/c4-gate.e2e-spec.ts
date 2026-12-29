@@ -32,6 +32,7 @@ import {
 } from './isolated-database';
 import { readBell } from './staff-bell';
 import { accessTokenFor, createStaffAccount } from './staff-fixtures';
+import { countAndAccept } from './stock-counts';
 import { plainQtys } from './stock-rows';
 
 /**
@@ -281,11 +282,7 @@ describe('the C4 gate (e2e)', () => {
     stockItemId: string,
     counted: number,
   ) =>
-    request(server())
-      .post('/api/v1/staff/stock/counts')
-      .set(as('owner'))
-      .set('Idempotency-Key', randomUUID())
-      .send({ location, counts: [{ stockItemId, counted }] });
+    countAndAccept(server(), location, [{ stockItemId, counted }], as('owner'));
 
   async function balance(
     stockItemId: string,
@@ -405,11 +402,9 @@ describe('the C4 gate (e2e)', () => {
       [StockLocation.KITCHEN, portionId, KITCHEN_OPENING],
       [StockLocation.BAR, drink.stockItemId, BAR_OPENING],
     ] as const) {
-      const response = await count(location, stockItemId, counted).expect(201);
+      const accepted = await count(location, stockItemId, counted);
 
-      expect(
-        (response.body as { changes: { difference: number }[] }).changes,
-      ).toEqual([
+      expect(accepted.lines).toEqual([
         expect.objectContaining({ recorded: 0, counted, difference: counted }),
       ]);
     }
