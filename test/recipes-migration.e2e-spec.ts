@@ -8,12 +8,13 @@ import {
 
 /**
  * The menu sections, stock items and recipes of the founder's new fixes of
- * 2026-12-29, as their two migrations write them over a menu like the live
- * one: a Celebration package and a bottled drink in their old sections, a
- * recipe to replace, and stock items already in the app.
+ * 2026-12-29, and the amounts the founder added the day after, as their three
+ * migrations write them over a menu like the live one: a Celebration package
+ * and a bottled drink in their old sections, a recipe to replace, and stock
+ * items already in the app.
  *
  * Its own database. The migrations have already run there once with no rows;
- * the fixtures are inserted afterwards and both are run again.
+ * the fixtures are inserted afterwards and all three are run again.
  */
 const MIGRATIONS = join(__dirname, '..', 'prisma', 'migrations');
 
@@ -82,7 +83,7 @@ describe('the menu sections and recipes of the new fixes of 2026-12-29', () => {
     );
 
   const run = async () => {
-    for (const ending of ['_menu_sections', '_recipes']) {
+    for (const ending of ['_menu_sections', '_recipes', '_recipe_amounts']) {
       await client.query('BEGIN');
       await client.query(migrationSql(ending));
       await client.query('COMMIT');
@@ -128,6 +129,20 @@ describe('the menu sections and recipes of the new fixes of 2026-12-29', () => {
         'sc-signatures',
         'signatures',
         ['Chicken', 'Beef', 'Pork'],
+      ],
+      [
+        'thai-coconut-green-curry',
+        'RESTAURANT',
+        'sc-signatures',
+        'signatures',
+        ['Chicken', 'Prawns'],
+      ],
+      [
+        'coconut-harissa-chicken',
+        'RESTAURANT',
+        'sc-signatures',
+        'signatures',
+        ['Rice', 'Mash'],
       ],
       ['the-grand-english', 'RESTAURANT', 'sc-signatures', 'signatures', []],
       ['jollof-rice', 'RESTAURANT', 'sc-signatures', 'signatures', []],
@@ -244,6 +259,35 @@ describe('the menu sections and recipes of the new fixes of 2026-12-29', () => {
         ['masa-and-suya / Sweet with Plateau honey / Honey', 15],
       ]),
     );
+  });
+
+  it('gives each option of the three dishes the founder completed its own amount', async () => {
+    const lines = [...(await recipes())].filter(([line]) =>
+      /^(thai-coconut|coconut-harissa|margherita)/.test(line),
+    );
+
+    expect(Object.fromEntries(lines)).toEqual({
+      'thai-coconut-green-curry /  / Coconut milk': 200,
+      'thai-coconut-green-curry /  / Green curry paste': 30,
+      'thai-coconut-green-curry /  / Fresh herbs (parsley, coriander, basil)': 5,
+      'thai-coconut-green-curry /  / Jasmine Rice': 150,
+      'thai-coconut-green-curry / Chicken / Chicken thigh, boneless': 180,
+      'thai-coconut-green-curry / Prawns / Prawns': 150,
+      'coconut-harissa-chicken /  / Chicken thigh, boneless': 200,
+      'coconut-harissa-chicken /  / Coconut milk': 150,
+      'coconut-harissa-chicken /  / Harissa': 25,
+      'coconut-harissa-chicken / Mash / Potatoes': 150,
+      'coconut-harissa-chicken / Rice / Long grain rice': 150,
+      'margherita /  / Pizza dough ball': 1,
+      'margherita /  / Tomatoes': 78,
+      'margherita /  / Onions': 6,
+      'margherita /  / Garlic': 1,
+      'margherita /  / Olive oil': 13,
+      'margherita /  / Mozzarella': 100,
+      'margherita /  / Fresh herbs (parsley, coriander, basil)': 5,
+      'margherita / Chicken / Chicken thigh, boneless': 100,
+      'margherita / Beef / Beef, lean (suya cut)': 100,
+    });
   });
 
   it('points CNC’s Instagram at @cncdining and leaves X', async () => {

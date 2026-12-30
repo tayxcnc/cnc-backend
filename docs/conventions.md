@@ -522,7 +522,7 @@ They are here so the first card that builds it starts from the rule.
   `CNC_SEED_DATA_ALLOW_REMOTE` (`npm run db:seed`),
   `CNC_SEED_OWNER_ALLOW_REMOTE` (`npm run db:seed:owner`),
   `CNC_SEED_CLEAR_ALLOW_REMOTE` (`npm run db:clear:trading`, which clears
-  the test orders, waste and stock data) and
+  the test orders and waste, never stock) and
   `CNC_SEED_THUMBS_ALLOW_REMOTE` (`npm run media:backfill-thumbs`, the
   menu thumbnail backfill, which writes rows too and so takes the same
   check and a flag of its own).
@@ -4769,9 +4769,12 @@ replaces, so it can run before the release.
   and the Lounge's TS5 are `active = false`, not deleted, because old bills
   and bookings point at them. The Diner's large-party threshold is 5, so
   its four-place tables can be booked online.
-- **`npm run db:clear:trading` clears the test orders, waste and stock data
+- **`npm run db:clear:trading` clears the test orders and waste
   (`scripts/clear-test-trading.ts`)**: counts by default, clears with
-  `--apply`. A command, not a migration: a migration would run again on
+  `--apply`. It cleared stock too until 2026-12-30, when the stock in the app
+  became the real stock: it now reads every row of its `UNTOUCHED` tables,
+  staff and stock among them, before and after, and one difference puts
+  everything back. A command, not a migration: a migration would run again on
   every new database and could not show the counts first.
 
 ## The founder's new fixes of 2026-12-29
@@ -4803,8 +4806,9 @@ backend they replace keeps working after them, so they can run first.
 - **The recipes are the founder's workbook of 2026-12-29**, 180 ingredients
   and 152 recipes. A drink with a recipe is `made`: it goes on a docket and
   uses kitchen stock, not its bar stock. The workbook's last nine dishes are
-  not on the menu, so they have no recipe. Later changes are made in the
-  app, one recipe at a time or by Bulk Upload.
+  not on the menu, so they have no recipe. The four amounts it left out came
+  a day later (`20261230120000_recipe_amounts`). Later changes are made in
+  the app, one recipe at a time or by Bulk Upload.
 - **Prints of a list are recorded as `report`, and of a stock count as
   `stock count`** (`PRINT_DOCUMENTS`). A new kind of print needs a word there
   before a screen can record it.
