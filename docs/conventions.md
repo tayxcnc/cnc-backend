@@ -4803,8 +4803,9 @@ backend they replace keeps working after them, so they can run first.
 - **The recipes are the founder's workbook of 2026-12-29**, 180 ingredients
   and 152 recipes. A drink with a recipe is `made`: it goes on a docket and
   uses kitchen stock, not its bar stock. The workbook's last nine dishes are
-  not on the menu, so they have no recipe. Later changes are made in the
-  app, one recipe at a time or by Bulk Upload.
+  not on the menu, so they have no recipe. The four amounts it left out came
+  a day later (`20261230120000_recipe_amounts`). Later changes are made in
+  the app, one recipe at a time or by Bulk Upload.
 - **Prints of a list are recorded as `report`, and of a stock count as
   `stock count`** (`PRINT_DOCUMENTS`). A new kind of print needs a word there
   before a screen can record it.
