@@ -4,6 +4,15 @@ What each fix from the iPad fix pack and its batch 2 brief changed in this
 repository, and every decision taken without the founder's confirmation.
 Newest entries go at the top.
 
+## The founder's opening fixes (2026-12-30)
+
+Branch `fix/opening-fixes-2026-12-30`. No migration of its own.
+
+- **`npm run db:clear:trading` can no longer change stock or staff** (#1). It
+  clears orders, dockets, payments, cash counts, table sessions and waste. It
+  compares staff, stock, menu and recipes before and after, and puts
+  everything back if one record differs.
+
 ## The missing recipe amounts (2026-12-30)
 
 Branch `fix/recipe-amounts-2026-12-30`, with the migration

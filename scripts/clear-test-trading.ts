@@ -5,15 +5,14 @@ import {
 } from '../prisma/seed-client';
 
 /**
- * Clears the test orders, waste and stock data before CNC trades for real
- * (the founder's fixes of 2026-12-28: "Live reports and stock balances need
- * to start from a clean dataset").
+ * Clears the test orders and waste before CNC trades for real (the founder's
+ * opening fixes of 2026-12-30, #1: "Clear only orders, waste and similar test
+ * activity records", and "Clearing must not change any stock quantity").
  *
  *   npm run db:clear:trading                 counts what would go, writes nothing
  *   npm run db:clear:trading -- --apply      clears it, in one transaction
  *
- * Run by the owner, once, before the opening count, after a backup and with
- * the till closed. It is a command and not a migration because it deletes
+ * Run by the owner, before opening, after a backup and with the till closed. It is a command and not a migration because it deletes
  * records: a migration would run it again on every new database and could
  * not show the counts first.
  *
@@ -23,18 +22,17 @@ import {
  *   entries and closed kitchen days, online orders with their refunds,
  *   adjustments and checkouts, and the table sittings.
  * - Waste entries.
- * - Stock: every balance and movement, stock requests and purchases, with
- *   the tasks the app raised for those purchases. Every balance then reads
- *   zero until the opening count or a purchase puts stock in.
  * - What only described them: the approval limit's running totals, the
  *   customers' order notices, and pushes and emails still waiting to go out
  *   about them.
  *
  * ## What stays
  *
- * The menu, stock items, recipes, vendors, assets and maintenance, staff,
- * attendance, other tasks, settings, tables, customers and their bookings.
- * A guest still marked as seated is marked as finished, because the sitting
+ * Stock: every balance, movement, count, request and purchase. The stock in
+ * the app is the real stock, so this command cleared it once (2026-12-28) and
+ * no longer can. The menu, stock items, recipes, vendors, assets and
+ * maintenance, staff, attendance, tasks, settings, tables, customers and
+ * their bookings. A guest still marked as seated is marked as finished, because the sitting
  * they were seated at is gone.
  *
  * History stays too: it is the record of who did what, and it will show
@@ -44,9 +42,13 @@ import {
  * `scripts/cleanup-cnc-db.ts` is the wider reset, which also clears
  * customers, bookings, attendance, tasks and History.
  *
- * The append-only triggers on `StockMovement` and `ApprovalLedger` are
- * switched off inside the transaction and back on before it commits, so a
- * failure leaves them on and every row in place.
+ * That is checked and not only said: every row of the `UNTOUCHED` tables,
+ * staff and stock among them, is read before and after, in the same
+ * transaction, and one difference puts everything back.
+ *
+ * The append-only trigger on `ApprovalLedger` is switched off inside the
+ * transaction and back on before it commits, so a failure leaves it on and
+ * every row in place.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -70,15 +72,6 @@ export const CLEARED: readonly { table: string; where?: string }[] = [
     where: `NOT ("status" = 'LOCKED' AND "endedAt" IS NULL)`,
   },
   { table: 'WasteEntry' },
-  { table: 'StockRequest' },
-  // StockCountLine cascades.
-  { table: 'StockCount' },
-  // The tasks the app raised about a purchase; TaskHistory cascades.
-  { table: 'Task', where: `"purchaseId" IS NOT NULL` },
-  { table: 'PurchaseLine' },
-  { table: 'Purchase' },
-  { table: 'StockMovement' },
-  { table: 'StockBalance' },
   { table: 'ApprovalLedger' },
   { table: 'CustomerNotification', where: `"kind" = 'ORDER'` },
   // Reception's arrivals and the task pushes are about records that stay.
@@ -92,11 +85,29 @@ export const CLEARED: readonly { table: string; where?: string }[] = [
   },
 ];
 
+/** Read before and after: one difference and nothing is cleared. */
+export const UNTOUCHED = [
+  'Staff',
+  'StaffCategory',
+  'AttendanceRecord',
+  'StockItem',
+  'StockBalance',
+  'StockMovement',
+  'StockCount',
+  'StockCountLine',
+  'StockRequest',
+  'Purchase',
+  'PurchaseLine',
+  'Vendor',
+  'MenuCategory',
+  'MenuItem',
+  'KitchenMapping',
+  'DiningTable',
+  'Customer',
+  'Settings',
+] as const;
+
 const APPEND_ONLY = [
-  {
-    table: 'StockMovement',
-    triggers: ['StockMovement_append_only_row'],
-  },
   {
     table: 'ApprovalLedger',
     triggers: ['ApprovalLedger_append_only_row'],
@@ -179,6 +190,8 @@ export async function clearTrading(
           '"ApprovalLedger" IN ACCESS EXCLUSIVE MODE',
       );
 
+      const untouched = await digests(tx);
+
       const { payingNow } = await reportTrading(tx);
 
       if (payingNow > 0) throw new Error(PAYING_NOW_MESSAGE);
@@ -203,10 +216,33 @@ export async function clearTrading(
 
       await setTriggers(tx, 'ENABLE');
 
+      for (const [table, digest] of await digests(tx)) {
+        if (untouched.get(table) !== digest) {
+          throw new Error(`${table} changed while this ran, and it must not.`);
+        }
+      }
+
       return cleared;
     },
     { maxWait: 30_000, timeout: 300_000 },
   );
+}
+
+/** The tables that must not change, each as one digest of all its rows. */
+async function digests(tx: Tx): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+
+  for (const table of UNTOUCHED) {
+    const [row] = await tx.$queryRawUnsafe<{ digest: string }[]>(
+      `SELECT count(*) || ':' ||
+        md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) AS "digest"
+        FROM "${table}" t`,
+    );
+
+    found.set(table, row.digest);
+  }
+
+  return found;
 }
 
 async function setTriggers(tx: Tx, to: 'ENABLE' | 'DISABLE'): Promise<void> {
@@ -242,7 +278,7 @@ async function main(): Promise<void> {
     const total = report.counts.reduce((sum, { rows }) => sum + rows, 0);
 
     if (total === 0) {
-      console.log('No orders, waste or stock data. Nothing to clear.');
+      console.log('No orders or waste. Nothing to clear.');
       return;
     }
 
@@ -280,8 +316,8 @@ async function main(): Promise<void> {
     console.log(`Cleared ${gone} row(s).`);
     console.log(
       left.counts.every(({ rows }) => rows === 0)
-        ? 'Checked: no orders, waste or stock data is left. Every balance ' +
-            'is zero until the opening count.'
+        ? 'Checked: no orders or waste are left, and no staff, stock, menu ' +
+            'or recipe record changed.'
         : 'Something was recorded while this ran. Run it again.',
     );
   } finally {

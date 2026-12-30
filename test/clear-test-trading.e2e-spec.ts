@@ -32,7 +32,7 @@ import {
 
 /**
  * `npm run db:clear:trading` against Postgres: what the report counts, that
- * every order, waste and stock record goes, that the menu, recipes, staff,
+ * every order and waste record goes, that stock, the menu, recipes, staff,
  * bookings and History stay, that the append-only triggers are back on, and
  * that it refuses while a customer is paying.
  *
@@ -56,6 +56,11 @@ describe('Clearing the test trading data (e2e)', () => {
     staff: await prisma.staff.count(),
     bookings: await prisma.reservation.count(),
     history: await prisma.auditLog.count(),
+    // The founder's opening fixes of 2026-12-30, #1: no quantity changes.
+    balances: await prisma.stockBalance.findMany({ orderBy: { id: 'asc' } }),
+    movements: await prisma.stockMovement.count(),
+    purchases: await prisma.purchase.count(),
+    accounts: await prisma.staff.findMany({ orderBy: { id: 'asc' } }),
     attendance: await prisma.attendanceRecord.count(),
     lockedTables: await prisma.tableSession.count({
       where: { status: TableSessionStatus.LOCKED },
@@ -267,8 +272,6 @@ describe('Clearing the test trading data (e2e)', () => {
       KitchenEntry: 1,
       TableSession: 1,
       WasteEntry: 1,
-      StockBalance: 1,
-      StockMovement: 1,
       ApprovalLedger: 1,
       Checkout: 1,
     });
@@ -289,7 +292,7 @@ describe('Clearing the test trading data (e2e)', () => {
     await prisma.checkout.delete({ where: { id: open.id } });
   });
 
-  it('clears the orders, waste and stock data and keeps everything else', async () => {
+  it('clears the orders and waste and keeps everything else, stock and staff included', async () => {
     const before = await kept();
 
     await clearTrading(prisma);
@@ -306,6 +309,45 @@ describe('Clearing the test trading data (e2e)', () => {
         select: { status: true },
       }),
     ).toEqual({ status: ReservationStatus.COMPLETED });
+  });
+
+  it('puts everything back when stock would change', async () => {
+    const waste = await prisma.wasteEntry.create({
+      data: {
+        number: 'W-000002',
+        location: StockLocation.KITCHEN,
+        stockItemId,
+        qty: 1,
+        reason: WasteReason.BURNT,
+        valueKobo: 0,
+        createdById: staffId,
+      },
+    });
+    // A trigger stands in for whatever might one day return stock on a delete.
+    await prisma.$executeRawUnsafe(
+      'CREATE FUNCTION clear_touch() RETURNS trigger LANGUAGE plpgsql AS ' +
+        '$$ BEGIN UPDATE "StockBalance" SET "qty" = "qty" + 1; ' +
+        'RETURN OLD; END $$',
+    );
+    await prisma.$executeRawUnsafe(
+      'CREATE TRIGGER clear_touch BEFORE DELETE ON "WasteEntry" ' +
+        'FOR EACH ROW EXECUTE FUNCTION clear_touch()',
+    );
+
+    const before = await kept();
+
+    try {
+      await expect(clearTrading(prisma)).rejects.toThrow(
+        /StockBalance changed while this ran/,
+      );
+    } finally {
+      await prisma.$executeRawUnsafe(
+        'DROP TRIGGER clear_touch ON "WasteEntry"; DROP FUNCTION clear_touch()',
+      );
+    }
+
+    expect(await kept()).toEqual(before);
+    await prisma.wasteEntry.delete({ where: { id: waste.id } });
   });
 
   it('leaves the append-only rules on, and running it again changes nothing', async () => {
